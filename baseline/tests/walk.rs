@@ -1,6 +1,6 @@
-//! The build script's `templates/` walk, tested on scratch trees. `walk.rs` is
-//! the same file `build.rs` compiles, so deleting either refusal assert there
-//! fails a test here.
+//! The build script's tree walk (run over `templates/` and `platform/`), tested
+//! on scratch trees. `walk.rs` is the same file `build.rs` compiles, so
+//! deleting either refusal assert there fails a test here.
 
 #[path = "../walk.rs"]
 mod walk;
@@ -34,10 +34,7 @@ impl Scratch {
     }
 
     fn collect(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        walk::collect_files(&self.0, &self.0, &mut out);
-        out.sort();
-        out
+        collect_under(&self.0)
     }
 }
 
@@ -49,6 +46,13 @@ impl Drop for Scratch {
 
 fn path_of(s: &Scratch, rel: &str) -> PathBuf {
     s.0.join(rel)
+}
+
+fn collect_under(root: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    walk::collect_files(root, root, &mut out);
+    out.sort();
+    out
 }
 
 #[test]
@@ -70,7 +74,7 @@ fn empty_directories_contribute_nothing() {
 
 #[cfg(unix)]
 #[test]
-#[should_panic(expected = "refusing symlink in templates")]
+#[should_panic(expected = "refusing symlink in rb-walk-lnf-")]
 fn symlink_to_file_is_refused() {
     let s = Scratch::new("lnf");
     s.file("real.txt");
@@ -82,7 +86,7 @@ fn symlink_to_file_is_refused() {
 /// one level down, so the refusal is exercised inside the recursion.
 #[cfg(unix)]
 #[test]
-#[should_panic(expected = "refusing symlink in templates")]
+#[should_panic(expected = "refusing symlink in rb-walk-lnd-")]
 fn nested_symlink_to_dir_is_refused() {
     let s = Scratch::new("lnd");
     s.file("sub/real.txt");
@@ -97,7 +101,7 @@ fn nested_symlink_to_dir_is_refused() {
 /// same `is_file()` assert: it is neither a symlink nor a directory.
 #[cfg(unix)]
 #[test]
-#[should_panic(expected = "refusing non-regular file in templates")]
+#[should_panic(expected = "refusing non-regular file in rb-walk-sock-")]
 fn socket_is_refused() {
     let s = Scratch::new("sock");
     s.file("ok.txt");
@@ -113,4 +117,40 @@ fn paths_are_relative_to_root_not_dir() {
     let root: &Path = &s.0;
     walk::collect_files(root, &root.join("top"), &mut out);
     assert_eq!(out, ["top/inner/f.txt"]);
+}
+
+/// `build.rs` runs the same walk over `platform/`, and a refusal there names
+/// that tree: a scratch root named `platform` stands in for it.
+#[cfg(unix)]
+#[test]
+#[should_panic(expected = "refusing symlink in platform: ")]
+fn symlink_in_platform_tree_is_refused() {
+    let s = Scratch::new("plnk");
+    s.file("platform/github.yml");
+    let root = path_of(&s, "platform");
+    std::os::unix::fs::symlink(root.join("github.yml"), root.join("labels.yml")).unwrap();
+    collect_under(&root);
+}
+
+#[cfg(unix)]
+#[test]
+#[should_panic(expected = "refusing non-regular file in platform: ")]
+fn socket_in_platform_tree_is_refused() {
+    let s = Scratch::new("psck");
+    s.file("platform/github.yml");
+    let root = path_of(&s, "platform");
+    let _listener = std::os::unix::net::UnixListener::bind(root.join("s.sock")).unwrap();
+    collect_under(&root);
+}
+
+#[test]
+fn platform_tree_paths_are_relative_to_platform() {
+    let s = Scratch::new("prel");
+    s.file("platform/github.yml");
+    s.file("platform/labels.yml");
+    s.file("templates/manifest.tsv");
+    assert_eq!(
+        collect_under(&path_of(&s, "platform")),
+        ["github.yml", "labels.yml"]
+    );
 }

@@ -5,9 +5,10 @@ protection, merge settings, and labels. The rendered templates
 (`../templates/`) cover the platform **files** (Dependabot, `CODEOWNERS`, issue
 and PR/MR templates). This directory covers what only the host's API can set.
 
-`stibbons setup platform` reads these files from a containers-db snapshot and
-applies them. They are versioned with the templates, so a snapshot's settings
-always match its CI template.
+`stibbons setup platform` reads these files from a containers-db snapshot,
+through the `repo-baseline` crate's `repo_baseline::platform` API, and applies
+them. They are versioned with the templates, so a snapshot's settings always
+match its CI template.
 
 | File         | Host   | What it sets                                                              |
 | ------------ | ------ | ------------------------------------------------------------------------- |

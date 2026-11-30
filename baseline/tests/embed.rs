@@ -1,5 +1,6 @@
-//! The embedded table is exactly the `templates/` tree on disk, and holds every
-//! file `manifest.tsv` renders from.
+//! Each embedded table is exactly its tree on disk (`templates/` and
+//! `platform/`), and the templates table holds every file `manifest.tsv`
+//! renders from.
 
 use std::path::Path;
 
@@ -15,7 +16,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
         let kind = entry.file_type().unwrap();
         assert!(
             !kind.is_symlink(),
-            "symlink in templates: {}",
+            "symlink in embedded tree: {}",
             path.display()
         );
         if kind.is_dir() {
@@ -27,39 +28,99 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
     }
 }
 
-fn embedded_paths() -> Vec<&'static str> {
-    repo_baseline::FILES.iter().map(|(p, _)| *p).collect()
+type Table = &'static [(&'static str, &'static [u8])];
+
+/// Each embedded table with the directory it was built from.
+const TABLES: &[(&str, Table, &str)] = &[
+    (
+        "templates",
+        repo_baseline::FILES,
+        repo_baseline::TEMPLATES_DIR,
+    ),
+    (
+        "platform",
+        repo_baseline::platform::FILES,
+        repo_baseline::platform::DIR,
+    ),
+];
+
+fn paths(table: Table) -> Vec<&'static str> {
+    table.iter().map(|(p, _)| *p).collect()
 }
 
+/// Every file in the tree is embedded, and nothing outside it is.
 #[test]
 fn files_match_the_tree_on_disk() {
-    let root = Path::new(repo_baseline::TEMPLATES_DIR);
-    let mut disk = Vec::new();
-    walk(root, root, &mut disk);
-    disk.sort();
-    assert_eq!(
-        embedded_paths(),
-        disk,
-        "embedded set differs from templates/ on disk"
-    );
+    for (name, table, dir) in TABLES {
+        let root = Path::new(dir);
+        let mut disk = Vec::new();
+        walk(root, root, &mut disk);
+        disk.sort();
+        assert!(!disk.is_empty(), "{name}/ is empty on disk");
+        assert_eq!(
+            paths(table),
+            disk,
+            "embedded set differs from {name}/ on disk"
+        );
+    }
 }
 
 #[test]
 fn bytes_match_disk() {
-    let root = Path::new(repo_baseline::TEMPLATES_DIR);
-    for (path, bytes) in repo_baseline::FILES {
-        let disk = std::fs::read(root.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
-        assert_eq!(*bytes, disk.as_slice(), "{path} differs from disk");
+    for (name, table, dir) in TABLES {
+        let root = Path::new(dir);
+        for (path, bytes) in *table {
+            let disk =
+                std::fs::read(root.join(path)).unwrap_or_else(|e| panic!("{name}/{path}: {e}"));
+            assert_eq!(*bytes, disk.as_slice(), "{name}/{path} differs from disk");
+        }
     }
 }
 
 #[test]
 fn table_is_strictly_sorted() {
-    let paths = embedded_paths();
-    assert!(
-        paths.windows(2).all(|w| w[0] < w[1]),
-        "FILES not strictly sorted: {paths:?}"
-    );
+    for (name, table, _) in TABLES {
+        let paths = paths(table);
+        assert!(
+            paths.windows(2).all(|w| w[0] < w[1]),
+            "{name} table not strictly sorted: {paths:?}"
+        );
+    }
+}
+
+/// The two tables are built from sibling trees, so neither may hold the
+/// other's files: a platform lookup never returns a template and vice versa.
+#[test]
+fn tables_do_not_overlap() {
+    let platform_dir = Path::new(repo_baseline::platform::DIR);
+    let templates_dir = Path::new(repo_baseline::TEMPLATES_DIR);
+    assert_ne!(platform_dir, templates_dir);
+    assert_eq!(platform_dir.parent(), templates_dir.parent());
+    assert_eq!(repo_baseline::get("github.yml"), None);
+    assert_eq!(repo_baseline::get("labels.yml"), None);
+    assert_eq!(repo_baseline::platform::get("manifest.tsv"), None);
+    assert_eq!(repo_baseline::platform::get("render.sh"), None);
+}
+
+/// The three spec files `stibbons setup platform` reads are embedded through
+/// the platform API, byte-identical to `baseline/platform/`, and each carries
+/// the `version:` key a consumer gates on.
+#[test]
+fn platform_spec_files_are_embedded() {
+    let root = Path::new(repo_baseline::platform::DIR);
+    for name in ["github.yml", "gitlab.yml", "labels.yml"] {
+        let bytes = repo_baseline::platform::get(name)
+            .unwrap_or_else(|| panic!("platform/{name} not embedded"));
+        let disk = std::fs::read(root.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(bytes, disk.as_slice(), "platform/{name} differs from disk");
+        let text = std::str::from_utf8(bytes).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(
+            text.lines().any(|l| l.starts_with("version:")),
+            "platform/{name} has no top-level version key"
+        );
+    }
+    assert_eq!(repo_baseline::platform::get("no/such.yml"), None);
+    assert_eq!(repo_baseline::platform::get(""), None);
 }
 
 /// Every non-`link` manifest row's `source` is embedded, so a consumer that

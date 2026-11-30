@@ -1,6 +1,7 @@
-//! The `templates/` walk behind the embedded table. It lives outside `src/` so
-//! it stays out of the library API. `build.rs` and `tests/walk.rs` both pull it
-//! in with `#[path]`, so the test checks the refusals the build actually runs.
+//! The tree walk behind the embedded tables (`templates/` and `platform/`). It
+//! lives outside `src/` so it stays out of the library API. `build.rs` and
+//! `tests/walk.rs` both pull it in with `#[path]`, so the test checks the
+//! refusals the build actually runs.
 //! (`tests/embed.rs` keeps its own separate walk on purpose.)
 
 use std::path::Path;
@@ -10,7 +11,12 @@ use std::path::Path;
 /// build script. A symlink is refused: the table must hold the committed bytes,
 /// not whatever a link happens to point at on the build host. Any other
 /// non-regular entry (FIFO, socket, device) is refused for the same reason.
+/// Each refusal names the tree (the last component of `root`, e.g. `platform`).
 pub fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    let tree = root.file_name().map_or_else(
+        || root.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    );
     let entries =
         std::fs::read_dir(dir).unwrap_or_else(|e| panic!("failed to read {}: {e}", dir.display()));
     for entry in entries {
@@ -19,7 +25,7 @@ pub fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
         let kind = entry.file_type().expect("failed to stat directory entry");
         assert!(
             !kind.is_symlink(),
-            "refusing symlink in templates: {}",
+            "refusing symlink in {tree}: {}",
             path.display()
         );
         if kind.is_dir() {
@@ -28,7 +34,7 @@ pub fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
         } else {
             assert!(
                 kind.is_file(),
-                "refusing non-regular file in templates: {}",
+                "refusing non-regular file in {tree}: {}",
                 path.display()
             );
             let rel = path.strip_prefix(root).expect("entry is under root");
