@@ -5,15 +5,15 @@ version-pinning policy, and docs/test minimums every repo gets, plus the
 templates that render it. containers-db is the single source of truth (#558);
 consumers pin a containers-db commit SHA until catalog snapshots land.
 
-| Path                             | What it is                                                    |
-| -------------------------------- | ------------------------------------------------------------- |
-| `core.md`                        | The language-neutral spec                                     |
-| `slice-contract.md`              | The headings every language slice must carry                  |
-| `languages/<lang>.md`            | One slice per language (`shell`, `python`)                    |
-| `templates/`                     | `manifest.tsv`, `render.sh`, and the per-slice template files |
-| `platform/`                      | API-only host settings (rulesets, merge settings, labels)     |
-| `SOURCE`                         | Provenance of the imported tree                               |
-| `Cargo.toml`, `build.rs`, `src/` | The `repo-baseline` crate that embeds `templates/`            |
+| Path                             | What it is                                                         |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `core.md`                        | The language-neutral spec                                          |
+| `slice-contract.md`              | The headings every language slice must carry                       |
+| `languages/<lang>.md`            | One slice per language (`shell`, `python`)                         |
+| `templates/`                     | `manifest.tsv`, `render.sh`, and the per-slice template files      |
+| `platform/`                      | API-only host settings (rulesets, merge settings, labels)          |
+| `SOURCE`                         | Provenance of the imported tree                                    |
+| `Cargo.toml`, `build.rs`, `src/` | The `repo-baseline` crate that embeds `templates/` and `platform/` |
 
 Render a repo's files with:
 
@@ -37,6 +37,14 @@ rev = "<full commit sha>"
 is the build-host path of `templates/` (for tests that run `render.sh` against
 the same snapshot). joshjhall/containers' `stibbons setup standards` is the
 first consumer.
+
+The crate embeds `platform/` too, as a separate table so a template path and a
+platform path never collide: `repo_baseline::platform::FILES`,
+`repo_baseline::platform::get("github.yml")`, and `repo_baseline::platform::DIR`
+(the build-host path, for tests). One rev pins both trees, so the ruleset's
+required `merge-gate` check always matches the CI template it came with.
+`stibbons setup platform` reads the spec from here. The build refuses a symlink
+or other non-regular file in either tree.
 
 ## Provenance
 

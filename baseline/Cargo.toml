@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "The repo-baseline templates, embedded for consumers that pin a containers-db commit"
+description = "The repo-baseline templates and platform settings spec, embedded for consumers that pin a containers-db commit"
 build = "build.rs"
 
 [lib]
