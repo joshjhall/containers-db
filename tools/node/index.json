@@ -1,11 +1,11 @@
 {
   "activity": {
     "scan_cadence_days": 1,
-    "scanned_at": "2026-11-11T17:44:02Z",
+    "scanned_at": "2026-12-01T08:04:46Z",
     "score": "very-active",
     "signals": {
-      "last_release_at": "2026-11-11T00:00:00Z",
-      "releases_last_90d": 20
+      "last_release_at": "2026-11-30T00:00:00Z",
+      "releases_last_90d": 19
     }
   },
   "available": [
@@ -580,6 +580,9 @@
       "version": "24.22.3"
     },
     {
+      "version": "24.23.0"
+    },
+    {
       "version": "25.0.0"
     },
     {
@@ -683,6 +686,9 @@
     },
     {
       "version": "26.13.1"
+    },
+    {
+      "version": "26.14.0"
     }
   ],
   "channels": {
@@ -691,7 +697,7 @@
       "description": "Node.js releases: even-numbered majors become LTS (Active then Maintenance); odd-numbered majors are short-lived Current lines."
     }
   },
-  "default_version": "26.13.1",
+  "default_version": "26.14.0",
   "display_name": "Node.js",
   "homepage": "https://nodejs.org",
   "id": "node",
