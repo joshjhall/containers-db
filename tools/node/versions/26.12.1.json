@@ -976,6 +976,18 @@
       "image_digest": "sha256:5393b1fa841a99e8ed05c01e535fd51d7ca26fbf1b53fc4ffc97f2bb3a462a3e",
       "duration_seconds": 14.485928473,
       "error_class": "validate"
+    },
+    {
+      "os": "debian",
+      "os_version": "12",
+      "arch": "amd64",
+      "tested_at": "2026-12-05T14:37:20.738070303Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/47531417113",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-amd64",
+      "image_digest": "sha256:0242b6cb82c990005ee76d6b2a1c06ffc95e05cd86b6376f811df662a21e4e7b",
+      "duration_seconds": 5.551754418,
+      "error_class": "validate"
     }
   ]
 }
