@@ -717,12 +717,12 @@
       "os": "alpine",
       "os_version": "3.23",
       "arch": "arm64",
-      "tested_at": "2026-12-04T06:19:04.19037162Z",
-      "ci_run": "https://github.com/joshjhall/containers/actions/runs/47279293751",
+      "tested_at": "2026-12-11T22:22:15.017890348Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/48886839519",
       "result": "fail",
       "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.23-arm64",
       "image_digest": "sha256:613cd867234f6825fb00022e73eeca1e55668c106e78aae040eb6551a54ccffe",
-      "duration_seconds": 396.531551832,
+      "duration_seconds": 358.343721288,
       "error_class": "install_method"
     },
     {

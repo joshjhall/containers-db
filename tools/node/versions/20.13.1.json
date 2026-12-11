@@ -717,24 +717,24 @@
       "os": "alpine",
       "os_version": "3.23",
       "arch": "amd64",
-      "tested_at": "2026-12-04T06:23:19.816497932Z",
-      "ci_run": "https://github.com/joshjhall/containers/actions/runs/47279293751",
+      "tested_at": "2026-12-11T22:27:00.934545732Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/48886839519",
       "result": "fail",
       "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.23-amd64",
       "image_digest": "sha256:186db1e18ba23ed8c63a4715a71ee9da801cfde1b73014a833063e337e783af1",
-      "duration_seconds": 654.468172006,
+      "duration_seconds": 669.372584146,
       "error_class": "install_method"
     },
     {
       "os": "alpine",
       "os_version": "3.23",
       "arch": "arm64",
-      "tested_at": "2026-12-04T06:23:02.319651655Z",
-      "ci_run": "https://github.com/joshjhall/containers/actions/runs/47279293751",
+      "tested_at": "2026-12-11T22:20:47.462501509Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/48886839519",
       "result": "fail",
       "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.23-arm64",
       "image_digest": "sha256:613cd867234f6825fb00022e73eeca1e55668c106e78aae040eb6551a54ccffe",
-      "duration_seconds": 156.580891294,
+      "duration_seconds": 384.292044742,
       "error_class": "install_method"
     }
   ]
