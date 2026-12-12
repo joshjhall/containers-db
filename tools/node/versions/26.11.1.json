@@ -981,12 +981,12 @@
       "os": "debian",
       "os_version": "12",
       "arch": "amd64",
-      "tested_at": "2026-12-05T14:41:08.528796408Z",
-      "ci_run": "https://github.com/joshjhall/containers/actions/runs/47531417113",
+      "tested_at": "2026-12-12T21:00:14.714782465Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/49025206499",
       "result": "fail",
       "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-amd64",
       "image_digest": "sha256:0242b6cb82c990005ee76d6b2a1c06ffc95e05cd86b6376f811df662a21e4e7b",
-      "duration_seconds": 5.342149823,
+      "duration_seconds": 6.547271756,
       "error_class": "validate"
     }
   ]
