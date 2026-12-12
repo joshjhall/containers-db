@@ -729,12 +729,12 @@
       "os": "alpine",
       "os_version": "3.23",
       "arch": "amd64",
-      "tested_at": "2026-12-05T14:45:54.389560273Z",
-      "ci_run": "https://github.com/joshjhall/containers/actions/runs/47531417113",
+      "tested_at": "2026-12-12T21:05:40.236684475Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/49025206499",
       "result": "fail",
       "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.23-amd64",
       "image_digest": "sha256:186db1e18ba23ed8c63a4715a71ee9da801cfde1b73014a833063e337e783af1",
-      "duration_seconds": 366.612955745,
+      "duration_seconds": 396.587678763,
       "error_class": "install_method"
     }
   ]
