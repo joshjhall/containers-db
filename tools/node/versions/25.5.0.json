@@ -952,6 +952,78 @@
       "image_digest": "sha256:5393b1fa841a99e8ed05c01e535fd51d7ca26fbf1b53fc4ffc97f2bb3a462a3e",
       "duration_seconds": 13.853361292,
       "error_class": "validate"
+    },
+    {
+      "os": "debian",
+      "os_version": "12",
+      "arch": "amd64",
+      "tested_at": "2026-12-17T11:54:21.036242838Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50045892967",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-amd64",
+      "image_digest": "sha256:ac0aaddb663d11926c253b7e8789ca60152a46da4c5c7a0910e981da3305a6a5",
+      "duration_seconds": 4.810363355,
+      "error_class": "validate"
+    },
+    {
+      "os": "debian",
+      "os_version": "13",
+      "arch": "amd64",
+      "tested_at": "2026-12-17T11:55:30.211772524Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50045892967",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-13-amd64",
+      "image_digest": "sha256:f4ab246d53f8ade2325e650bd74aeda9634a61e64642ea4e772ed7c078dc57fe",
+      "duration_seconds": 6.930016387,
+      "error_class": "validate"
+    },
+    {
+      "os": "rhel",
+      "os_version": "10",
+      "arch": "amd64",
+      "tested_at": "2026-12-17T11:55:30.794544707Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50045892967",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-10-amd64",
+      "image_digest": "sha256:8e2811a408f28ef76bbeb5b4068220b81e2d737567ae46261fc8429dd2ef6230",
+      "duration_seconds": 5.088643302,
+      "error_class": "validate"
+    },
+    {
+      "os": "rhel",
+      "os_version": "9",
+      "arch": "amd64",
+      "tested_at": "2026-12-17T11:54:36.952368892Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50045892967",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-9-amd64",
+      "image_digest": "sha256:69ff5edf5cfac316655e00b8d6111d5dc7734be35e784470c50dc82ea3a12c13",
+      "duration_seconds": 6.063200499,
+      "error_class": "validate"
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "24.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-17T11:56:14.087460039Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50045892967",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-24.04-amd64",
+      "image_digest": "sha256:b8ebdbfbb1e62edc9a3e0909c3f67b5148bc42055cb05ea69fa0799d2d33b1cf",
+      "duration_seconds": 32.054140476,
+      "error_class": "validate"
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "26.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-17T11:55:34.465445232Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50045892967",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-26.04-amd64",
+      "image_digest": "sha256:0751b0e0ed09a274bc93d9c91d4aa47f94359e6b5abe0725ac0d7734e0718b6f",
+      "duration_seconds": 14.305034518,
+      "error_class": "validate"
     }
   ]
 }
