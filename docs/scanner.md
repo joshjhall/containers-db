@@ -226,7 +226,7 @@ the new one, newest on ties
 ([`generate::template_for`](../scanner/src/generate.rs)): a node 22.x
 backport clones the newest 22.x file, go 1.26.x clones the newest 1.26.x,
 and a release opening a new line clones the newest file overall. Lines
-that ship in parallel can therefore differ in shape (node 26's arm64
+that ship in parallel can therefore differ in shape (node 26's
 `libatomic` dependency is absent from 22.x) without a backport inheriting
 the newest line's. A backfill clones the oldest file instead. If your tool
 needs anything else (Tier 2 pinned checksums, a

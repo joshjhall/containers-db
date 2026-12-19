@@ -128,10 +128,12 @@ fn assert_node_shape(doc: &Value, label: &str, stale_versions: &[&str]) {
         "{label}: install_methods"
     );
 
-    // glibc: the official tarball, one method per arch. libatomic only on
-    // arm64 from node 25.0.0, the first release whose arm64 tarball links
-    // libatomic.so.1 (readelf NEEDED: every cataloged 25.x/26.x links it,
-    // sampled 18-24 do not). Earlier releases must not pull it in.
+    // glibc: the official tarball, one method per arch. libatomic on both
+    // arches from node 25.0.0, the first release whose tarballs link
+    // libatomic.so.1 (readelf NEEDED: every cataloged 25.x/26.x links it on
+    // arm64, and 25.0.0/26.13.1 on x64; sampled 18-24 do not). The x64 gap
+    // failed `node --version` on every glibc amd64 cell (containers#1888).
+    // Earlier releases must not pull it in.
     let major: u64 = doc["version"]
         .as_str()
         .and_then(|v| v.split('.').next())
@@ -142,7 +144,7 @@ fn assert_node_shape(doc: &Value, label: &str, stale_versions: &[&str]) {
         assert_eq!(method["method_kind"], "binary-tarball", "{name}");
         assert_eq!(method["platform"]["os"], json!(GLIBC_OS), "{name} os");
         assert_eq!(method["platform"]["arch"], json!([arch]), "{name} arch");
-        let want: &[(&str, &str)] = if arch == "arm64" && major >= 25 {
+        let want: &[(&str, &str)] = if major >= 25 {
             &[("ca_certificates", "both"), ("libatomic", "runtime")]
         } else {
             &[("ca_certificates", "both")]
@@ -195,7 +197,7 @@ fn assert_node_shape(doc: &Value, label: &str, stale_versions: &[&str]) {
         "{name}: no build_steps"
     );
     // The toolchain is build-only; the musl binary needs no libatomic, unlike
-    // the glibc arm64 tarball (measured, see the #483 spike).
+    // the glibc 25+ tarballs (measured, see the #483 spike).
     assert_eq!(
         deps(source, &name),
         owned(&[
@@ -334,7 +336,7 @@ fn rescanning_a_cataloged_release_reproduces_its_file() {
     }
 }
 
-/// The reason templates are picked per line: node 26's arm64 tarball needs
+/// The reason templates are picked per line: node 26's tarballs need
 /// libatomic at runtime and 22's does not. A 22.x backport cloned from the
 /// newest file (26.x) would claim a dependency it doesn't have.
 #[test]
@@ -362,4 +364,112 @@ fn a_backport_does_not_inherit_the_newest_lines_dependencies() {
         "rendered node 22.23.5",
         &["22.23.5", from.as_str()],
     );
+}
+
+/// The status of one support_matrix cell, panicking if it is absent.
+fn cell_status<'a>(doc: &'a Value, os: &str, os_version: &str, arch: &str) -> &'a str {
+    doc["support_matrix"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["os"] == os && r["os_version"] == os_version && r["arch"] == arch)
+        .and_then(|r| r["status"].as_str())
+        .unwrap_or_else(|| panic!("{}: no {os}-{os_version}-{arch} cell", doc["version"]))
+}
+
+/// Pins the measured boundaries on both sides, so a boundary that drifts by one
+/// release fails here. The generic shape checks above derive their expectation
+/// from the same `major >= 25` rule they test, which cannot catch that.
+/// Each version must be cataloged: a missing file would make this vacuous.
+/// See docs/source-build-musl.md § The compiler floor and containers#1888.
+#[test]
+fn node_dependency_and_compiler_floor_boundaries_are_pinned() {
+    let versions = node_dir().join("versions");
+    let load = |v: &str| read_json(&versions.join(format!("{v}.json")));
+
+    // libatomic: the x64 and arm64 tarballs link it from 25.0.0, not before.
+    for (version, want) in [("24.22.3", false), ("25.0.0", true)] {
+        let doc = load(version);
+        for method in &doc["install_methods"].as_array().unwrap()[..2] {
+            let has = deps(method, version).iter().any(|(t, _)| t == "libatomic");
+            assert_eq!(has, want, "{version} {}: libatomic", method["name"]);
+        }
+    }
+
+    // GCC 15 (alpine 3.23): 20.19.0 adds <cstdint>, 22.3.0 bumps simdjson to
+    // 3.9.3. The release before each fix cannot build; the fix release can.
+    for (version, want) in [
+        ("20.18.3", "unsupported"),
+        ("20.19.0", "supported"),
+        ("22.2.0", "unsupported"),
+        ("22.3.0", "supported"),
+    ] {
+        let doc = load(version);
+        for arch in ["amd64", "arm64"] {
+            assert_eq!(
+                cell_status(&doc, "alpine", "3.23", arch),
+                want,
+                "{version} alpine-3.23-{arch}"
+            );
+            // GCC 14 builds every one of them: the floor is 3.23's, not 3.22's.
+            assert_eq!(
+                cell_status(&doc, "alpine", "3.22", arch),
+                "supported",
+                "{version} alpine-3.22-{arch}"
+            );
+        }
+    }
+}
+
+/// The floor rule over every cataloged file, not just the edges pinned above:
+/// alpine 3.23 is unsupported for 18, 19 and 21, for 20 below 20.19 and for
+/// 22 below 22.3, and supported from 20.19, 22.3 and 23 on. Where 3.22 still
+/// builds a release that 3.23 refuses, the refusal is the compiler's, and its
+/// reason must say so rather than reuse the python-floor wording.
+#[test]
+fn every_cataloged_node_version_follows_the_alpine_3_23_floor() {
+    let dir = node_dir().join("versions");
+    let mut compiler_floor = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let doc = read_json(&path);
+        let version = doc["version"].as_str().unwrap();
+        let mut parts = version.split('.').map(|p| p.parse::<u64>().unwrap());
+        let (major, minor) = (parts.next().unwrap(), parts.next().unwrap());
+        let refused = match major {
+            18 | 19 | 21 => true,
+            20 => minor < 19,
+            22 => minor < 3,
+            _ => false,
+        };
+        for arch in ["amd64", "arm64"] {
+            let want = if refused { "unsupported" } else { "supported" };
+            assert_eq!(
+                cell_status(&doc, "alpine", "3.23", arch),
+                want,
+                "{version} alpine-3.23-{arch}"
+            );
+            if refused && cell_status(&doc, "alpine", "3.22", arch) == "supported" {
+                let row = doc["support_matrix"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["os_version"] == "3.23" && r["arch"] == arch)
+                    .unwrap();
+                assert!(
+                    row["reason"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .contains("GCC 15"),
+                    "{version} alpine-3.23-{arch}: compiler-floor reason expected: {row}"
+                );
+                compiler_floor += 1;
+            }
+        }
+    }
+    // 39 releases x 2 arches. A drop means the scan silently matched nothing.
+    assert_eq!(compiler_floor, 78, "compiler-floor cells");
 }
