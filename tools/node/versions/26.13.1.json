@@ -962,6 +962,30 @@
       "image_digest": "sha256:0751b0e0ed09a274bc93d9c91d4aa47f94359e6b5abe0725ac0d7734e0718b6f",
       "duration_seconds": 10.277542708,
       "error_class": "validate"
+    },
+    {
+      "os": "debian",
+      "os_version": "12",
+      "arch": "amd64",
+      "tested_at": "2026-12-19T11:03:31.697822793Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50478703420",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-amd64",
+      "image_digest": "sha256:ac0aaddb663d11926c253b7e8789ca60152a46da4c5c7a0910e981da3305a6a5",
+      "duration_seconds": 5.352022312,
+      "error_class": "validate"
+    },
+    {
+      "os": "debian",
+      "os_version": "13",
+      "arch": "amd64",
+      "tested_at": "2026-12-19T11:03:51.642976105Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50478703420",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-13-amd64",
+      "image_digest": "sha256:f4ab246d53f8ade2325e650bd74aeda9634a61e64642ea4e772ed7c078dc57fe",
+      "duration_seconds": 5.300603648,
+      "error_class": "validate"
     }
   ],
   "tool": "node",
