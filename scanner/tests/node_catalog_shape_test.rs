@@ -365,3 +365,58 @@ fn a_backport_does_not_inherit_the_newest_lines_dependencies() {
         &["22.23.5", from.as_str()],
     );
 }
+
+/// The status of one support_matrix cell, panicking if it is absent.
+fn cell_status<'a>(doc: &'a Value, os: &str, os_version: &str, arch: &str) -> &'a str {
+    doc["support_matrix"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["os"] == os && r["os_version"] == os_version && r["arch"] == arch)
+        .and_then(|r| r["status"].as_str())
+        .unwrap_or_else(|| panic!("{}: no {os}-{os_version}-{arch} cell", doc["version"]))
+}
+
+/// Pins the measured boundaries on both sides, so a boundary that drifts by one
+/// release fails here. The generic shape checks above derive their expectation
+/// from the same `major >= 25` rule they test, which cannot catch that.
+/// Each version must be cataloged: a missing file would make this vacuous.
+/// See docs/source-build-musl.md § The compiler floor and containers#1888.
+#[test]
+fn node_dependency_and_compiler_floor_boundaries_are_pinned() {
+    let versions = node_dir().join("versions");
+    let load = |v: &str| read_json(&versions.join(format!("{v}.json")));
+
+    // libatomic: the x64 and arm64 tarballs link it from 25.0.0, not before.
+    for (version, want) in [("24.22.3", false), ("25.0.0", true)] {
+        let doc = load(version);
+        for method in &doc["install_methods"].as_array().unwrap()[..2] {
+            let has = deps(method, version).iter().any(|(t, _)| t == "libatomic");
+            assert_eq!(has, want, "{version} {}: libatomic", method["name"]);
+        }
+    }
+
+    // GCC 15 (alpine 3.23): 20.19.0 adds <cstdint>, 22.3.0 bumps simdjson to
+    // 3.9.3. The release before each fix cannot build; the fix release can.
+    for (version, want) in [
+        ("20.18.3", "unsupported"),
+        ("20.19.0", "supported"),
+        ("22.2.0", "unsupported"),
+        ("22.3.0", "supported"),
+    ] {
+        let doc = load(version);
+        for arch in ["amd64", "arm64"] {
+            assert_eq!(
+                cell_status(&doc, "alpine", "3.23", arch),
+                want,
+                "{version} alpine-3.23-{arch}"
+            );
+            // GCC 14 builds every one of them: the floor is 3.23's, not 3.22's.
+            assert_eq!(
+                cell_status(&doc, "alpine", "3.22", arch),
+                "supported",
+                "{version} alpine-3.22-{arch}"
+            );
+        }
+    }
+}
