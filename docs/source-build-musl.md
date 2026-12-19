@@ -74,12 +74,16 @@ The runtime set is measured, not guessed. `scanelf --needed` on each spike
 build listed exactly these libraries, and each binary ran `node` and `npm` in a
 fresh alpine that had only the runtime packages installed.
 
-`libatomic` is **not** a dependency of the musl build. The official glibc arm64
-tarball links `libatomic.so.1` from node **25.0.0** on, so `node-tarball-arm64`
-declares it for 25.0.0 and later only. The musl binary built from source does
-not link it. The boundary was measured with `readelf -d` NEEDED: every
-cataloged 25.x/26.x tarball links it, and 15 sampled 18.x–24.x tarballs,
-including each major's edges, do not. #481 said "26+"; 25.x links it too.
+`libatomic` is **not** a dependency of the musl build. The official glibc
+tarballs, arm64 **and** x64, link `libatomic.so.1` from node **25.0.0** on, so
+`node-tarball-arm64` and `node-tarball-amd64` declare it for 25.0.0 and later
+only. The musl binary built from source does not link it. The boundary was
+measured with `readelf -d` NEEDED: every cataloged 25.x/26.x arm64 tarball
+links it, and 15 sampled 18.x–24.x tarballs, including each major's edges, do
+not. #481 said "26+"; 25.x links it too. The x64 tarball was first assumed
+not to. Evidence runs then failed `node --version` on every glibc amd64 cell
+for 25.x/26.x, and `readelf` confirmed it: 24.22.3 does not link it, 25.0.0
+and 26.13.1 do (containers#1888).
 
 **Luggage gap.** Luggage does not read `purpose` yet: every dependency is
 installed by its system-package stage and stays in the final image, including
@@ -123,6 +127,31 @@ scanner's `render_version` rewrites only strings that are **entirely** the
 version, so a version embedded in a sentence would carry over to the cloned
 file and name the wrong release. The shape test rejects a reason that contains
 its own file's version.
+
+## The compiler floor
+
+Alpine 3.23 and 3.24 ship GCC 15, which is stricter than 3.22's GCC 14. Some
+older node sources do not compile with it, for two reasons:
+
+- `src/inspector/worker_inspector.h` uses `uint64_t` without including
+  `<cstdint>`. GCC 15's libstdc++ no longer pulls that header in
+  transitively. Fixed upstream in 20.19.0.
+- The bundled simdjson 3.9.2 calls members its templates don't declare.
+  GCC 15 now rejects that by default (`-Wtemplate-body`). 22.3.0 ships
+  simdjson 3.9.3, which builds.
+
+Evidence runs (containers#1888) found the alpine 3.23 build fails for every
+release that the python floor still allows there, up to those fixes:
+
+| Releases | alpine 3.22 (GCC 14) | alpine 3.23 (GCC 15) | alpine 3.24 |
+|---|---|---|---|
+| 18.20.x, 20.11.0–20.18.3, 21.2.0–21.7.3, 22.0.0–22.2.0 | supported | unsupported (compiler) | unsupported (python) |
+| 20.19.0+, 22.3.0+ | supported | supported | per the python floor |
+
+The 3.24 cells were already `unsupported` through the python floor, so the
+compiler floor only moves the 3.23 cells. Like the python-floor reason, the
+reason text stays version-free. Lines 18, 19 and 21 are end-of-life and get no
+backports, so the floor is permanent for them.
 
 ## Cost model
 

@@ -128,10 +128,12 @@ fn assert_node_shape(doc: &Value, label: &str, stale_versions: &[&str]) {
         "{label}: install_methods"
     );
 
-    // glibc: the official tarball, one method per arch. libatomic only on
-    // arm64 from node 25.0.0, the first release whose arm64 tarball links
-    // libatomic.so.1 (readelf NEEDED: every cataloged 25.x/26.x links it,
-    // sampled 18-24 do not). Earlier releases must not pull it in.
+    // glibc: the official tarball, one method per arch. libatomic on both
+    // arches from node 25.0.0, the first release whose tarballs link
+    // libatomic.so.1 (readelf NEEDED: every cataloged 25.x/26.x links it on
+    // arm64, and 25.0.0/26.13.1 on x64; sampled 18-24 do not). The x64 gap
+    // failed `node --version` on every glibc amd64 cell (containers#1888).
+    // Earlier releases must not pull it in.
     let major: u64 = doc["version"]
         .as_str()
         .and_then(|v| v.split('.').next())
@@ -142,7 +144,7 @@ fn assert_node_shape(doc: &Value, label: &str, stale_versions: &[&str]) {
         assert_eq!(method["method_kind"], "binary-tarball", "{name}");
         assert_eq!(method["platform"]["os"], json!(GLIBC_OS), "{name} os");
         assert_eq!(method["platform"]["arch"], json!([arch]), "{name} arch");
-        let want: &[(&str, &str)] = if arch == "arm64" && major >= 25 {
+        let want: &[(&str, &str)] = if major >= 25 {
             &[("ca_certificates", "both"), ("libatomic", "runtime")]
         } else {
             &[("ca_certificates", "both")]
@@ -195,7 +197,7 @@ fn assert_node_shape(doc: &Value, label: &str, stale_versions: &[&str]) {
         "{name}: no build_steps"
     );
     // The toolchain is build-only; the musl binary needs no libatomic, unlike
-    // the glibc arm64 tarball (measured, see the #483 spike).
+    // the glibc 25+ tarballs (measured, see the #483 spike).
     assert_eq!(
         deps(source, &name),
         owned(&[
@@ -334,7 +336,7 @@ fn rescanning_a_cataloged_release_reproduces_its_file() {
     }
 }
 
-/// The reason templates are picked per line: node 26's arm64 tarball needs
+/// The reason templates are picked per line: node 26's tarballs need
 /// libatomic at runtime and 22's does not. A 22.x backport cloned from the
 /// newest file (26.x) would claim a dependency it doesn't have.
 #[test]
