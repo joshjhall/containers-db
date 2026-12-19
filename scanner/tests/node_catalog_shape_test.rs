@@ -420,3 +420,56 @@ fn node_dependency_and_compiler_floor_boundaries_are_pinned() {
         }
     }
 }
+
+/// The floor rule over every cataloged file, not just the edges pinned above:
+/// alpine 3.23 is unsupported for 18, 19 and 21, for 20 below 20.19 and for
+/// 22 below 22.3, and supported from 20.19, 22.3 and 23 on. Where 3.22 still
+/// builds a release that 3.23 refuses, the refusal is the compiler's, and its
+/// reason must say so rather than reuse the python-floor wording.
+#[test]
+fn every_cataloged_node_version_follows_the_alpine_3_23_floor() {
+    let dir = node_dir().join("versions");
+    let mut compiler_floor = 0;
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let doc = read_json(&path);
+        let version = doc["version"].as_str().unwrap();
+        let mut parts = version.split('.').map(|p| p.parse::<u64>().unwrap());
+        let (major, minor) = (parts.next().unwrap(), parts.next().unwrap());
+        let refused = match major {
+            18 | 19 | 21 => true,
+            20 => minor < 19,
+            22 => minor < 3,
+            _ => false,
+        };
+        for arch in ["amd64", "arm64"] {
+            let want = if refused { "unsupported" } else { "supported" };
+            assert_eq!(
+                cell_status(&doc, "alpine", "3.23", arch),
+                want,
+                "{version} alpine-3.23-{arch}"
+            );
+            if refused && cell_status(&doc, "alpine", "3.22", arch) == "supported" {
+                let row = doc["support_matrix"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["os_version"] == "3.23" && r["arch"] == arch)
+                    .unwrap();
+                assert!(
+                    row["reason"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .contains("GCC 15"),
+                    "{version} alpine-3.23-{arch}: compiler-floor reason expected: {row}"
+                );
+                compiler_floor += 1;
+            }
+        }
+    }
+    // 39 releases x 2 arches. A drop means the scan silently matched nothing.
+    assert_eq!(compiler_floor, 78, "compiler-floor cells");
+}

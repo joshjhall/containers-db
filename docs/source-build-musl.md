@@ -141,7 +141,10 @@ older node sources do not compile with it, for two reasons:
   simdjson 3.9.3, which builds.
 
 Evidence runs (containers#1888) found the alpine 3.23 build fails for every
-release that the python floor still allows there, up to those fixes:
+tested release that the python floor still allows there, up to those fixes.
+18.20.0–18.20.7 and 20.11.0 were not in those runs. They are marked from the
+cause instead: each one's `worker_inspector.h`, checked at its source tag,
+lacks `<cstdint>` exactly like the tested releases that failed.
 
 | Releases | alpine 3.22 (GCC 14) | alpine 3.23 (GCC 15) | alpine 3.24 |
 |---|---|---|---|
