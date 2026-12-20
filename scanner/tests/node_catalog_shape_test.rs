@@ -470,6 +470,53 @@ fn every_cataloged_node_version_follows_the_alpine_3_23_floor() {
             }
         }
     }
-    // 39 releases x 2 arches. A drop means the scan silently matched nothing.
-    assert_eq!(compiler_floor, 78, "compiler-floor cells");
+    // 39 releases x 2 arches, less the 4 amd64 cells where alpine 3.22 refuses
+    // too (the simdjson 3.6.x floor below). A drop means the scan silently
+    // matched nothing.
+    assert_eq!(compiler_floor, 74, "compiler-floor cells");
+}
+
+/// simdjson 3.6.x (node 21.5.0-21.6.2) fails to compile its amd64 kernels
+/// with alpine 3.22's GCC 14: `always_inline ... target specific option
+/// mismatch` (containers#1938). 21.4.0 bundles no simdjson and 21.7.0 ships
+/// 3.7.0, and both build. arm64 builds every one of them.
+#[test]
+fn node_21_simdjson_3_6_is_refused_on_alpine_3_22_amd64() {
+    let versions = node_dir().join("versions");
+    let load = |v: &str| read_json(&versions.join(format!("{v}.json")));
+    for (version, want) in [
+        ("21.4.0", "supported"),
+        ("21.5.0", "unsupported"),
+        ("21.6.0", "unsupported"),
+        ("21.6.1", "unsupported"),
+        ("21.6.2", "unsupported"),
+        ("21.7.0", "supported"),
+    ] {
+        let doc = load(version);
+        assert_eq!(
+            cell_status(&doc, "alpine", "3.22", "amd64"),
+            want,
+            "{version} alpine-3.22-amd64"
+        );
+        assert_eq!(
+            cell_status(&doc, "alpine", "3.22", "arm64"),
+            "supported",
+            "{version} alpine-3.22-arm64"
+        );
+        if want == "unsupported" {
+            let row = doc["support_matrix"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["os_version"] == "3.22" && r["arch"] == "amd64")
+                .unwrap();
+            assert!(
+                row["reason"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("simdjson"),
+                "{version} alpine-3.22-amd64: simdjson reason expected: {row}"
+            );
+        }
+    }
 }
