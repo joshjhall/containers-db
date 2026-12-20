@@ -1052,6 +1052,31 @@
       "image_digest": "sha256:0751b0e0ed09a274bc93d9c91d4aa47f94359e6b5abe0725ac0d7734e0718b6f",
       "duration_seconds": 10.430827115,
       "error_class": "validate"
+    },
+    {
+      "os": "debian",
+      "os_version": "12",
+      "arch": "amd64",
+      "tested_at": "2026-12-20T08:20:08.555416326Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50600331897",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-amd64",
+      "image_digest": "sha256:7967c08eef1a7b8bb76188ecabf5b60be4a5c42f8ca784c5908b94917568a54e",
+      "duration_seconds": 5.701158798,
+      "version_output": "v26.12.1",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419~deb12u2"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "12.2.0-14+deb12u1"
+        }
+      ],
+      "verification_tier": 1
     }
   ]
 }

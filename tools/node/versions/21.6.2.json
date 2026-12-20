@@ -739,6 +739,18 @@
       "image_digest": "sha256:613cd867234f6825fb00022e73eeca1e55668c106e78aae040eb6551a54ccffe",
       "duration_seconds": 217.808873687,
       "error_class": "install_method"
+    },
+    {
+      "os": "alpine",
+      "os_version": "3.22",
+      "arch": "amd64",
+      "tested_at": "2026-12-20T08:25:17.1845371Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50600331897",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.22-amd64",
+      "image_digest": "sha256:39ef69fa6effb73d93a2696e66461e80738ede173a0932b3f5927c3a0a6fb8e5",
+      "duration_seconds": 275.661681915,
+      "error_class": "install_method"
     }
   ]
 }
