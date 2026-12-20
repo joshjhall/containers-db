@@ -151,8 +151,20 @@ lacks `<cstdint>` exactly like the tested releases that failed.
 | 18.20.x, 20.11.0–20.18.3, 21.2.0–21.7.3, 22.0.0–22.2.0 | supported | unsupported (compiler) | unsupported (python) |
 | 20.19.0+, 22.3.0+ | supported | supported | per the python floor |
 
+One release range also fails on 3.22, on amd64 only. Node 21.5.0–21.6.2
+bundle simdjson 3.6.2–3.6.3, whose amd64 kernels GCC 14 refuses to inline
+(`always_inline ... target specific option mismatch`, containers#1938).
+21.4.0 bundles no simdjson, and 21.7.0 ships 3.7.0. Both build, as does
+arm64 for every release. Evidence failed 21.5.0 and 21.6.2. 21.6.0 and 21.6.1
+were not in those runs, so they are marked from the cause: they bundle the same
+simdjson 3.6.3 as 21.6.2.
+
+| Releases | alpine 3.22 amd64 | alpine 3.22 arm64 |
+|---|---|---|
+| 21.5.0–21.6.2 | unsupported (simdjson 3.6.x) | supported |
+
 The 3.24 cells were already `unsupported` through the python floor, so the
-compiler floor only moves the 3.23 cells. Like the python-floor reason, the
+GCC 15 floor only moves the 3.23 cells. Like the python-floor reason, the
 reason text stays version-free. Lines 18, 19 and 21 are end-of-life and get no
 backports, so the floor is permanent for them.
 
