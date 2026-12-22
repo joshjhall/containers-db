@@ -269,7 +269,7 @@ lint-go:
     set -euo pipefail
     have="$(golangci-lint version --short)"
     if [ "${have#v}" != "{{ golangci_lint_version }}" ]; then
-        echo "ERROR: golangci-lint is $have, the pin is {{ golangci_lint_version }}: run 'just install-go-tools'" >&2
+        echo "ERROR: golangci-lint is $have, the pin is {{ golangci_lint_version }}: run 'just install-golangci-lint'" >&2
         exit 1
     fi
     golangci-lint run ./...
@@ -278,13 +278,16 @@ lint-go:
 audit-go:
     govulncheck ./...
 
-# Install the pinned golangci-lint and govulncheck where core's tools go.
-install-go-tools:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export GOBIN="${TOOLS_BIN:-$HOME/.local/bin}"
-    go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v{{ golangci_lint_version }}"
-    go install "golang.org/x/vuln/cmd/govulncheck@v{{ govulncheck_version }}"
+# Install both optional tools. A CI job installs only the one it uses.
+install-go-tools: install-golangci-lint install-govulncheck
+
+# Install the pinned golangci-lint where core's tools go.
+install-golangci-lint:
+    GOBIN="${TOOLS_BIN:-$HOME/.local/bin}" go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v{{ golangci_lint_version }}"
+
+# Install the pinned govulncheck where core's tools go.
+install-govulncheck:
+    GOBIN="${TOOLS_BIN:-$HOME/.local/bin}" go install "golang.org/x/vuln/cmd/govulncheck@v{{ govulncheck_version }}"
 ```
 
 Core's `lint` recipe also runs `just lint-go` and `just fmt-go-check`.
@@ -320,14 +323,14 @@ A repo rendered from `templates/` already has core's own `lint` and `test` jobs,
 and those reach go through `just lint` and `just test`. There, add only
 `go-security`, and prepare core's two jobs:
 
-- **GitHub:** add `- run: just install-go-tools` before `just lint`. The runner
-  already has a Go, and `GOTOOLCHAIN` makes it fetch the pinned one.
+- **GitHub:** add `- run: just install-golangci-lint` before `just lint`. The
+  runner already has a Go, and `GOTOOLCHAIN` makes it fetch the pinned one.
 - **GitLab:** set each job's `image:` to the one `go-lint` uses, and put
-  `just install-go-tools` before `just lint`. Core's default image has no go, so
-  without this both jobs fail.
+  `just install-golangci-lint` before `just lint`. Core's default image has no
+  go, so without this both jobs fail.
 
 `bin/install-tools.sh` is core's installer. It provides `just`. On GitHub it also
-puts the directory that `install-go-tools` writes to on PATH.
+puts the directory that the install recipes write to on PATH.
 
 GitHub Actions — `lint`, `test` and `security` stages:
 
@@ -337,7 +340,7 @@ go-lint:
   steps:
     - uses: actions/checkout@<40-char-sha> # vX.Y.Z
     - run: bash bin/install-tools.sh
-    - run: just install-go-tools
+    - run: just install-golangci-lint
     - run: just fmt-go-check
     - run: just lint-go
 
@@ -353,7 +356,7 @@ go-security:
   steps:
     - uses: actions/checkout@<40-char-sha> # vX.Y.Z
     - run: bash bin/install-tools.sh
-    - run: just install-go-tools
+    - run: just install-govulncheck
     - run: just audit-go
 ```
 
@@ -364,7 +367,7 @@ go-lint:
   stage: lint
   image: golang:1.27.5-trixie # pinned tag, never :latest
   script:
-    - just install-go-tools
+    - just install-golangci-lint
     - just fmt-go-check
     - just lint-go
 
@@ -378,7 +381,7 @@ go-security:
   stage: security
   image: golang:1.27.5-trixie
   script:
-    - just install-go-tools
+    - just install-govulncheck
     - just audit-go
 ```
 
@@ -393,6 +396,69 @@ go-security:
   in a second workflow with an `on: schedule` cron trigger, and give it the same
   top-level `permissions: contents: read` as the main one (`core.md` § 3). On
   GitLab, create a pipeline schedule in the project's settings.
+
+### Caching
+
+Optional. Without a cache every job works, but downloads the pinned Go if the
+runner lacks it, and compiles its tool from source. In one measurement a cached
+install took 3 seconds instead of 76 for golangci-lint, and 5 instead of 22 for
+govulncheck. The golangci-lint cache is large: about 1 GB before compression.
+
+Cache two directories: `GOMODCACHE` (downloaded modules, and the Go toolchain
+itself) and `GOCACHE` (compiled packages).
+
+GitHub Actions — add this step to each Go job, after `bash bin/install-tools.sh`:
+
+```yaml
+- uses: actions/cache@<40-char-sha> # vX.Y.Z
+  with:
+    # Go's default GOMODCACHE and GOCACHE on a Linux runner.
+    path: |
+      ~/go/pkg/mod
+      ~/.cache/go-build
+    key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.mod', 'go.sum', 'justfile') }}
+    restore-keys: |
+      go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+```
+
+GitLab CI — add this hidden job, `extends: .go-cache` to each Go job, and
+`.go-cache/` to `.gitignore`:
+
+```yaml
+.go-cache:
+  variables:
+    GOMODCACHE: $CI_PROJECT_DIR/.go-cache/mod
+    GOCACHE: $CI_PROJECT_DIR/.go-cache/build
+  cache:
+    # Core's entry again: a job's cache replaces the default one.
+    - key:
+        files: [tools.versions, tools.sha256]
+      paths: [.tools-cache/]
+    - key:
+        files: [go.mod, go.sum]
+        prefix: $CI_JOB_NAME
+      paths: [.go-cache/]
+```
+
+- **The key names the job** because each job compiles different packages. With a
+  shared key, one job's cache would take the place of another's.
+- **On GitHub the key includes the justfile**, which pins the tools. GitHub does
+  not save a cache again when its key matched, so without this a new tool version
+  would be compiled on every run. GitLab saves after every successful job, so its
+  key does not need it.
+- **On GitLab the directories are inside the project**, because GitLab caches
+  nothing outside it. Keep the leading dot: `./...` skips such a directory, but
+  could otherwise lint and test downloaded modules.
+- **`go test` can reuse a passing result from the cache.** It reruns a test when
+  the code changes, or a file in the module or an environment variable that the
+  test read. It does not notice a change anywhere else, such as in a file outside
+  the module or a network service: run such tests with `-count=1`.
+- **Go trusts what the cache restores.** It checks a module against the checksum
+  database when it downloads it, not when a build reuses it, and does not check
+  compiled packages. Whoever can write the cache can therefore change the tools:
+  anyone who can push, and any test or dependency code that a cached job runs.
+  Keep GitLab's separate caches for protected branches on, and do without the
+  cache if you do not trust all of these.
 
 ## Test framework & runner
 
