@@ -11,12 +11,22 @@ use std::path::Path;
 /// build script. A symlink is refused: the table must hold the committed bytes,
 /// not whatever a link happens to point at on the build host. Any other
 /// non-regular entry (FIFO, socket, device) is refused for the same reason.
+/// So is a `root` that is itself a symlink, which `read_dir` would follow.
 /// Each refusal names the tree (the last component of `root`, e.g. `platform`).
 pub fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
     let tree = root.file_name().map_or_else(
         || root.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
     );
+    if dir == root {
+        let meta = std::fs::symlink_metadata(root)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", root.display()));
+        assert!(
+            !meta.is_symlink(),
+            "refusing symlinked {tree} root: {}",
+            root.display()
+        );
+    }
     let entries =
         std::fs::read_dir(dir).unwrap_or_else(|e| panic!("failed to read {}: {e}", dir.display()));
     for entry in entries {

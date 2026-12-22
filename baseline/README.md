@@ -44,7 +44,8 @@ platform path never collide: `repo_baseline::platform::FILES`,
 (the build-host path, for tests). One rev pins both trees, so the ruleset's
 required `merge-gate` check always matches the CI template it came with.
 `stibbons setup platform` reads the spec from here. The build refuses a symlink
-or other non-regular file in either tree.
+or other non-regular file in either tree, and a tree root that is itself a
+symlink.
 
 ## Provenance
 
