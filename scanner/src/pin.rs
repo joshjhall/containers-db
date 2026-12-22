@@ -381,6 +381,23 @@ mod tests {
         }
     }
 
+    /// Pins are keyed by name, so two methods sharing one would share a hash.
+    #[test]
+    fn tier2_methods_refuses_an_empty_or_repeated_name() {
+        let one = file(json!(["amd64"]), "sha256", "https://x/1.0.0");
+        let method = one["install_methods"][1].clone();
+        let name = method["name"].clone();
+        let mut unnamed = one.clone();
+        unnamed["install_methods"][1]["name"] = json!("");
+        let twice = json!({ "install_methods": [method, method] });
+        for (f, name) in [(twice, name), (unnamed, json!(""))] {
+            assert_eq!(
+                tier2_methods(&f, "1.0.0", "1.1.0").unwrap_err().to_string(),
+                format!("Tier 2 install method {name} needs a unique name")
+            );
+        }
+    }
+
     #[test]
     fn rejection_text_stays_within_what_delivery_accepts() {
         let vetted = Vetted {

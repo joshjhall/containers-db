@@ -1120,6 +1120,42 @@ mod tests {
         assert_eq!(git(p, &["status", "--porcelain"]), "");
     }
 
+    /// Two versions with two methods each, where only the very last pin is bad.
+    #[test]
+    fn delivery_rehashes_every_version_and_method() {
+        let (repo, mut plan) = tier2_plan(&"a".repeat(64));
+        let p = repo.path();
+        let mut template: serde_json::Value = serde_json::from_str(TIER2_TEMPLATE).unwrap();
+        let methods = template["install_methods"].as_array_mut().unwrap();
+        let mut arm = methods[0].clone();
+        arm["name"] = "y".into();
+        arm["platform"]["arch"] = serde_json::json!(["arm64"]);
+        arm["source_url_template"] = "https://x/v0.9.0/foo-arm.gz".into();
+        methods.push(arm);
+        write_tool(p, None, &template.to_string());
+        git(p, &["commit", "-qam", "two methods"]);
+
+        let mut second = plan.releases[0].clone();
+        second.version = "1.1.0".into();
+        plan.releases.push(second);
+        plan.new_versions.push("1.1.0".into());
+        let sha = "a".repeat(64);
+        let methods = || [("x".into(), sha.clone()), ("y".into(), sha.clone())].into();
+        plan.pins = [("1.0.0".into(), methods()), ("1.1.0".into(), methods())].into();
+        let (kind, rel, act) = (&plan.kind, &plan.releases, &plan.activity);
+        plan.files = stage::render_files(p, "foo", kind, rel, &plan.pins, act, plan.now).unwrap();
+
+        let last = "https://x/v1.1.0/foo-arm.gz";
+        let real = "c".repeat(64);
+        let hash_of = |url: &str| Ok(if url == last { &real } else { &sha }.clone());
+        let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!("plan for `foo`: 1.1.0 arm64 is pinned to {sha} but {last} hashes to {real}")
+        );
+        assert_eq!(git(p, &["status", "--porcelain"]), "");
+    }
+
     #[test]
     fn delivery_refuses_a_tier2_plan_without_pins() {
         let (repo, mut plan) = tier2_plan(&"b".repeat(64));

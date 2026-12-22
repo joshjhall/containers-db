@@ -81,6 +81,11 @@ pub const TOOLS: &[(&str, Policy)] = &[
     ("uv", stable(Evidence::Publisher)),
 ];
 
+/// Whether [`GithubReleasesAdapter`] scans `tool_id`.
+pub fn is_registered(tool_id: &str) -> bool {
+    TOOLS.iter().any(|(id, _)| *id == tool_id)
+}
+
 /// Whether `tool_id`'s pins have nothing to be checked against.
 pub fn is_hash_only(tool_id: &str) -> bool {
     TOOLS
@@ -127,16 +132,16 @@ impl GithubReleasesAdapter {
     /// The version `tag` names, if the policy catalogs it.
     fn version_of<'a>(&self, tag: &'a str, flagged_prerelease: bool) -> Option<&'a str> {
         let version = strip_v(tag);
+        // The scan orders versions as semver and errors on one it can't
+        // read, so a single odd tag would block the whole tool.
+        Version::parse(version, VersionStyle::Semver).ok()?;
         if is_strict_semver(version) {
             return (self.policy.prereleases || !flagged_prerelease).then_some(version);
         }
         let (core, suffix) = version.split_once('-')?;
         let plain = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '-';
-        (self.policy.prereleases
-            && is_strict_semver(core)
-            && suffix.chars().all(plain)
-            && Version::parse(version, VersionStyle::Semver).is_ok())
-        .then_some(version)
+        (self.policy.prereleases && is_strict_semver(core) && suffix.chars().all(plain))
+            .then_some(version)
     }
 
     /// Everything upstream states about `asset`'s sha256, as (source, hash).
@@ -415,6 +420,7 @@ mod tests {
             "v1.2",
             "v1.2.3-a/b",
             "v1.2.3-",
+            "v1.2.99999999999999999999",
         ] {
             assert_eq!(pre.version_of(tag, false), None, "{tag}");
         }

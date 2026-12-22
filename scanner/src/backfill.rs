@@ -609,4 +609,23 @@ mod tests {
         let ids: Vec<&str> = picked.iter().map(|v| v.version.as_str()).collect();
         assert_eq!(ids, ["0.1.0-alpha.9", "0.1.0-alpha.30"]);
     }
+
+    /// The template is the oldest entry, and `0.1.0-alpha.31` is older than
+    /// `0.1.0` even though it has more numeric segments.
+    #[tokio::test]
+    async fn a_backfill_templates_from_the_oldest_prerelease() {
+        let template = |v: &str| format!(r#"{{"version": "{v}", "notes": "from {v}"}}"#);
+        let (alpha, stable) = (template("0.1.0-alpha.31"), template("0.1.0"));
+        let templates = [("0.1.0", &*stable), ("0.1.0-alpha.31", &*alpha)];
+        let tmp = fixture(&["0.1.0", "0.1.0-alpha.31"], &templates);
+        let upstream = ["0.1.0-alpha.30", "0.1.0-alpha.32", "0.1.0-beta.1"]
+            .map(|v| up(v, 2025, 1, 1, "stable"))
+            .to_vec();
+        let Scanned::Plan(plan) = run(tmp.path(), "0.1.0", upstream).await.unwrap() else {
+            panic!("expected a plan");
+        };
+        assert_eq!(plan.new_versions, ["0.1.0-alpha.30"]);
+        let file: serde_json::Value = serde_json::from_str(&plan.files[0].contents).unwrap();
+        assert_eq!(file["notes"], "from 0.1.0-alpha.31");
+    }
 }

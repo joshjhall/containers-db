@@ -126,6 +126,29 @@ async fn fetch_surfaces_an_upstream_error() {
     assert!(err.contains("502") && err.contains("bad gateway"), "{err}");
 }
 
+#[tokio::test]
+async fn a_source_repo_that_is_missing_or_not_on_github_is_an_error() {
+    let server = MockServer::start().await;
+    let adapter =
+        GithubReleasesAdapter::with_base(policy(Evidence::Publisher), &server.uri()).unwrap();
+    for (source_repo, want) in [
+        (None, "tool `demo` has no source_repo"),
+        (
+            Some("https://gitlab.com/o/r"),
+            "tool `demo` source_repo `https://gitlab.com/o/r` is not a GitHub URL",
+        ),
+    ] {
+        let index = ToolIndex {
+            source_repo: source_repo.map(String::from),
+            ..index()
+        };
+        let err = adapter.fetch(&index).await.unwrap_err();
+        assert_eq!(err.to_string(), want);
+        let err = adapter.pin(&index, "1.1.0", &[]).await.unwrap_err();
+        assert_eq!(err.to_string(), want);
+    }
+}
+
 /// The 1.1.0 release: its asset list, its files, and the artifact itself.
 async fn release(server: &MockServer, assets: Value, files: &[(&str, &str)]) {
     let body = json!({ "tag_name": "v1.1.0", "assets": assets });

@@ -155,6 +155,8 @@ impl Adapter for MyAdapter {
   the current default. A plan could still move it *forward* to any listed
   version; delivery has no upstream feed to check that against, so it is
   accepted risk, visible as a one-line `index.json` change in the PR.
+  Not so for the GitHub-releases tools: their adapter never sets a default,
+  so delivery refuses any plan of theirs that does.
 
 ### 2. Register it
 

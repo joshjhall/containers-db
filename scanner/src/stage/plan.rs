@@ -333,6 +333,13 @@ impl Plan {
         }
         if let Some(dv) = &self.activity.default_version {
             check_token(id, "default version", dv)?;
+            // This adapter never sets one, so only a tampered plan does. It
+            // could name a version the same plan adds, whose checksum the
+            // token job has no publisher evidence for.
+            anyhow::ensure!(
+                !github_releases::is_registered(id),
+                "plan for `{id}`: a scan never changes this tool's default version, but the plan sets {dv}"
+            );
         }
         anyhow::ensure!(
             !self.new_versions.is_empty(),
@@ -740,5 +747,24 @@ pub(super) mod tests {
         let mut p = plan();
         p.pins.insert("9.9.9".into(), Default::default());
         assert!(check_err(&p).contains("which is not a new version"));
+    }
+
+    #[test]
+    fn check_refuses_a_default_version_for_a_github_releases_tool() {
+        let mut plan = crate::stage::plan_for_tests();
+        plan.activity.default_version = Some("1.0.0".into());
+        plan.tool_id = "typos".into();
+        assert_eq!(
+            plan.check().unwrap_err().to_string(),
+            "plan for `typos`: a scan never changes this tool's default version, but the plan sets 1.0.0"
+        );
+        // Tools whose adapter follows an upstream default keep theirs.
+        plan.tool_id = "node".into();
+        let err = plan
+            .check()
+            .err()
+            .map(|e| e.to_string())
+            .unwrap_or_default();
+        assert!(!err.contains("default version"), "{err}");
     }
 }
