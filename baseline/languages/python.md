@@ -293,6 +293,19 @@ runs `uv run pytest` instead, and the conftest loader is unnecessary because
 the package imports normally. `uv.lock` then replaces `tests/requirements.txt`
 as pytest's pin source.
 
+**Selector.** The selector passes the chosen test files to pytest through
+`tests/run.sh`. Scripts layout: the tests are flat with no pinned naming rule, so
+a changed `bin/<name>.py` selects every `tests/test_*.py` whose text names
+`load_script("<name>")`, a text match like the shell slice's, and a changed
+`tests/test_*.py` selects itself. Package variant: a changed `src/<pkg>/…`
+selects `tests/<pkg>/`. `conftest.py`, `pyproject.toml`, `uv.lock`, `uv.toml`,
+`.python-version`, `tests/requirements.txt`, `tests/run.sh`, and CI and hook
+config are cross-cutting and select the full suite, as do a deleted path and any
+path the mapping does not cover (`test-tiers.md` § The selector contract). A
+deleted script must not narrow to the tests that load it: a script that imported
+it breaks too, and no text match finds that script's tests. The rendered
+`tests/run.sh` has no selector and runs the full suite, which is always allowed.
+
 **Legacy exception — librarian itself.** The reference repo has no pytest: its
 Python is the `patterns.py` pre-scan ports, tested through the bash harness and
 the bash↔python parity suite, with coverage.py measuring the corpus. That

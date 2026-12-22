@@ -9,6 +9,7 @@ consumers pin a containers-db commit SHA until catalog snapshots land.
 | -------------------------------- | ------------------------------------------------------------------ |
 | `core.md`                        | The language-neutral spec                                          |
 | `slice-contract.md`              | The headings every language slice must carry                       |
+| `test-tiers.md`                  | When each part of the test suite runs, and the test-selector contract |
 | `languages/<lang>.md`            | One slice per language (`shell`, `python`, `rust`)                 |
 | `templates/`                     | `manifest.tsv`, `render.sh`, and the per-slice template files      |
 | `platform/`                      | API-only host settings (rulesets, merge settings, labels)          |
@@ -63,7 +64,7 @@ ruff/uv `required-version`) are generated from the catalog by
 
 | Script                                 | Checks                                                      |
 | -------------------------------------- | ----------------------------------------------------------- |
-| `tests/baseline/validate-slices.sh`    | Slices conform to the contract; config fences match templates |
+| `tests/baseline/validate-slices.sh`    | Slices conform to the contract and name a test selector; config fences match templates |
 | `tests/baseline/rust-slice.test.sh`    | The Rust slice's pins, hook guards and CI jobs agree with each other |
 | `tests/baseline/validate-templates.sh` | Manifest, fence parity, render behavior, rendered-repo hooks |
 | `tests/baseline/render-parity.test.sh` | Every slice × CI render equals its golden (`--update` regenerates) |

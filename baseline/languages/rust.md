@@ -398,7 +398,7 @@ the single entry point `tests/run.sh` (`core.md` § 6), never as a second CI job
 or hook beside it. This includes doctests. Unit tests sit in a `#[cfg(test)]`
 module beside the code; integration tests are `crates/<name>/tests/*.rs`.
 
-**Selector.** The selector rule is adopted in #691; this is the Rust mapping. It
+**Selector.** The Rust mapping for `test-tiers.md` § The selector contract. It
 uses cargo-nextest filtersets by **module path**, because selecting by crate
 gains nothing when most code is in one large crate. It is provisional until
 nextest is adopted (`## Open decisions`); until then `tests/run.sh` runs the full

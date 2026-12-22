@@ -7,6 +7,8 @@
 # ONE place — between the `slice-contract:required-headings` markers in
 # slice-contract.md — and this gate parses it from there rather than keeping a
 # copy, so editing the contract changes the gate and there is nothing to drift.
+# It also fails a slice whose Test framework section has no `**Selector.**`
+# paragraph (#691).
 #
 # Fails closed on a vacuous corpus: zero parsed headings (markers moved or
 # renamed) or zero slices on disk is a FAILURE, not a clean pass — a gate that
@@ -135,6 +137,49 @@ conformance_problems() {
     command rm -f "$req_file" "$have_file"
 }
 
+# selector_problems <slice-file>
+# Prints one problem line unless the slice's `## Test framework & runner`
+# section has a paragraph that opens `**Selector.**` with text after it on the
+# same line (slice-contract.md; the rule is in test-tiers.md). Only a line that
+# starts a paragraph counts: a marker inside a fence is example content, and one
+# mid-paragraph is a passing mention.
+selector_problems() {
+    local line in_section=0 fence="" para_start=1 empty=0 rest
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [ -n "$fence" ]; then
+            fence_closes "$fence" "$line" && fence=""
+            continue
+        fi
+        fence_run "$line"
+        if [ -n "$FENCE_RUN" ]; then
+            fence="$FENCE_RUN"
+            para_start=1
+            continue
+        fi
+        case "$line" in
+            '## Test framework & runner' | '## Test framework & runner '*) in_section=1 para_start=1 ;;
+            '## '*) in_section=0 para_start=1 ;;
+            '**Selector.**'*)
+                if [ "$in_section" -eq 1 ] && [ "$para_start" -eq 1 ]; then
+                    rest="${line#'**Selector.**'}"
+                    case "$rest" in
+                        *[![:space:]]*) return 0 ;;
+                    esac
+                    empty=1
+                fi
+                para_start=0
+                ;;
+            *[![:space:]]*) para_start=0 ;;
+            *) para_start=1 ;;
+        esac
+    done <"$1"
+    if [ "$empty" -eq 1 ]; then
+        command printf 'empty selector: no text after **Selector.** on its line\n'
+    else
+        command printf 'missing selector: no **Selector.** paragraph under ## Test framework & runner\n'
+    fi
+}
+
 # A minimal fixture contract with three required headings.
 FIXTURE_CONTRACT="$WORKDIR/contract.md"
 command cat >"$FIXTURE_CONTRACT" <<'EOF'
@@ -179,6 +224,8 @@ test_every_slice_conforms() {
         problems="$(conformance_problems "$CONTRACT" "$f")"
         assert_output_empty "$problems" \
             "Slice ${f#"$REPO_ROOT"/} conforms to slice-contract.md"
+        assert_output_empty "$(selector_problems "$f")" \
+            "Slice ${f#"$REPO_ROOT"/} names its test selector"
     done
 }
 
@@ -647,11 +694,44 @@ test_fixture_unterminated_contract() {
         "A contract whose end marker is missing parses to zero headings, not to everything after the start"
 }
 
+# selector_fixture <text> — a slice whose Test framework section holds <text>
+# (printf escapes expanded), as a path.
+selector_fixture() {
+    local slice="$WORKDIR/selector.md"
+    command printf '# S\n\n## CI job\n\nJobs.\n\n## Test framework & runner\n\n%b\n\n## Size-budget override\n\nnone\n' "$1" >"$slice"
+    command printf '%s\n' "$slice"
+}
+
+test_fixture_selector_present() {
+    assert_output_empty "$(selector_problems "$(selector_fixture 'Runner.\n\n**Selector.** Changed paths map to tests.')")" \
+        "A slice with a Selector paragraph passes"
+    assert_output_empty "$(selector_problems "$(selector_fixture 'Runner:\n```bash\nrun\n```\n**Selector.** Changed paths map to tests.')")" \
+        "A Selector paragraph directly after a closed fence passes"
+}
+
+test_fixture_selector_missing() {
+    local missing="missing selector:" slice="$WORKDIR/selector-elsewhere.md"
+    assert_contains "$(selector_problems "$(selector_fixture 'Runner.')")" "$missing" \
+        "A slice with no Selector paragraph is reported"
+    assert_contains "$(selector_problems "$(selector_fixture '```md\n**Selector.** Example.\n```')")" "$missing" \
+        "A Selector paragraph only inside a fence is reported missing"
+    assert_contains "$(selector_problems "$(selector_fixture 'Runner, see\n**Selector.** below.')")" "$missing" \
+        "A Selector marker mid-paragraph is reported missing"
+    command printf '# S\n\n## CI job\n\n**Selector.** Before.\n\n## Test framework & runner\n\nRunner.\n\n## Open decisions\n\n**Selector.** After.\n' >"$slice"
+    assert_contains "$(selector_problems "$slice")" "$missing" \
+        "A Selector paragraph in another section is reported missing"
+}
+
+test_fixture_selector_empty() {
+    assert_contains "$(selector_problems "$(selector_fixture '**Selector.**  ')")" "empty selector:" \
+        "A Selector marker with no text is reported"
+}
+
 # --- Run All Tests ----------------------------------------------------------
 
 run_test test_contract_parses "slice-contract.md's required-heading list parses non-empty"
 run_test test_slices_exist "At least one language slice exists"
-run_test test_every_slice_conforms "Every language slice carries the required headings in order"
+run_test test_every_slice_conforms "Every language slice carries the required headings in order and names its selector"
 run_test test_shell_slice_rc_matches_repo "The shell slice's .shellcheckrc block matches the shipped shellcheckrc template"
 run_test test_python_slice_ruff_matches_repo "The python slice's ruff.toml block matches the shipped ruff.toml template"
 run_test test_python_slice_run_sh_template "The python slice's tests/run.sh template parses and keeps the 77 sentinel"
@@ -681,5 +761,8 @@ run_test test_fixture_fence_closes_table "Fixture: fence close rules (same char,
 run_test test_fixture_ini_fence_variants "Fixture: info-string lines and longer runs stay inside an open fence"
 run_test test_fixture_headings_nested_fence "Fixture: slice_headings shares the fence rules"
 run_test test_fixture_ini_block_unterminated "Fixture: an unterminated ini fence or absent heading parses empty"
+run_test test_fixture_selector_present "Fixture: a slice with a Selector paragraph passes"
+run_test test_fixture_selector_missing "Fixture: an absent, fenced, mid-paragraph or misplaced Selector is reported"
+run_test test_fixture_selector_empty "Fixture: a Selector marker with no text is reported"
 
 generate_report

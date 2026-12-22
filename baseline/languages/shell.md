@@ -136,6 +136,17 @@ Arrange-Act-Assert (`shell-scripting` § Testing). The reasoning, and the two
 properties any shell test framework must keep, are in `shell-scripting`'s
 `test-framework.md`.
 
+**Selector.** Test-file selection by text match: a `tests/*.bats` file is
+selected when it is the changed path, or when its text names the changed path,
+that path's basename, or its owning directory. A suite that walks the tree always
+runs. Shared test plumbing (`tests/run.sh`, helpers the suites load), `bin/`
+scripts that the hooks, CI or `tests/run.sh` run, and CI and hook config are
+cross-cutting and select the full suite, as do a deleted path and any path no
+suite names (`test-tiers.md` § The selector contract). The reference is
+librarian's `tests/lib/narrow.sh`, except for how it treats deleted paths
+(`test-tiers.md` § Reference implementation). The rendered `tests/run.sh` has no
+selector and runs the full suite, which is always allowed.
+
 **Legacy exception — librarian itself.** The reference repo predates this
 decision and keeps its home-grown harness, `tests/lib/harness.sh`, dispatched
 by `tests/run-all.sh`. Migrating its suites would fix no defect. A new repo
