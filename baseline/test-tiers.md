@@ -114,6 +114,10 @@ without one. The shapes:
 - **Go** — packages, by import: the changed package and every package whose tests
   reach it, found with `go list -test`. `go.mod`, `go.sum` and shared test helpers
   select the full suite. `languages/go.md` has the path table and the command.
+- **Ruby** — test files that mirror the source path: `lib/<dir>/<path>.rb` maps
+  to `test/<dir>/<path>_test.rb`. A top-level `lib/<name>.rb` selects the full
+  suite, as do the `Gemfile` and its lockfile. Provisional, like the slice;
+  `languages/ruby.md` has the path table.
 - **Shell** — test-file selection by text match, librarian's pattern below. A
   script that another script sources or runs selects the full suite.
 

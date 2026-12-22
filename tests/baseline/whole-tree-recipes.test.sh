@@ -20,7 +20,7 @@
 # exist, so a mangled name would pass unchecked. They are run for real on a bad
 # file with a non-ASCII name.
 #
-# The Rust, TypeScript and Go slices have no templates; each one's
+# The Rust, TypeScript, Go and Ruby slices have no templates; each one's
 # <lang>-slice.test.sh checks its recipes.
 #
 # Needs yq (mikefarah v4) and just.
