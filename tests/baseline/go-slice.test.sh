@@ -452,11 +452,13 @@ test_fixture_ci() {
 test_fixture_cache() {
     have_tools || return 0
     broken cache_problems 'actions/cache@<40-char-sha>' 'actions/cache@main' 'GitHub cache: +uses: actions/cache@main'
+    broken cache_problems '- uses: actions/cache@' $'- if: false\n  uses: actions/cache@' 'GitHub cache: +keys: if uses with'
     broken cache_problems $'      ~/go/pkg/mod\n' '' 'GitHub cache: -path:'
     broken cache_problems $'      ~/.cache/go-build\n' '' 'GitHub cache: -path:'
     broken cache_problems ", 'justfile')" ')' 'GitHub cache: -key:'
     broken cache_problems '-${{ github.job }}-${{ hashFiles' '-${{ hashFiles' 'GitHub cache: -key:'
     broken cache_problems $'${{ github.job }}-\n' $'\n' 'GitHub cache: -restore-keys:'
+    broken cache_problems $'.go-cache:\n' $'.go-cache:\n  allow_failure: true\n' 'GitLab cache: +.go-cache.allow_failure'
     broken cache_problems '$CI_PROJECT_DIR/.go-cache/mod' '$CI_PROJECT_DIR/go-cache/mod' 'GitLab cache: -.go-cache.variables'
     broken cache_problems $'    GOCACHE: $CI_PROJECT_DIR/.go-cache/build\n' '' 'GitLab cache: -.go-cache.variables'
     broken cache_problems '[go.mod, go.sum]' '[go.mod]' 'GitLab cache: -.go-cache.cache'
