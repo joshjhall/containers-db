@@ -206,6 +206,7 @@ pre-commit:
         - "Cargo.lock"
         - "clippy.toml"
         - "rust-toolchain.toml"
+        - ".cargo/*"
       run: just lint-rs
 ```
 
@@ -228,6 +229,7 @@ pre-push:
         - "Cargo.lock"
         - "clippy.toml"
         - "rust-toolchain.toml"
+        - ".cargo/*"
       run: just lint-rs
 
     cargo-deny:
@@ -457,4 +459,4 @@ containers. The rest differs as follows.
 | cargo-deny pin     | `lib/features/rust-dev.sh`                    | `justfile`                         | that script is part of containers' image build |
 | `deny.toml` advisory ignores, license exception, duplicate skips, git source | filled in | empty lists | each entry is specific to containers' dependencies |
 | `deny.toml` `db-path`, `db-urls` | set                             | omitted                            | cargo-deny's defaults fetch the same database |
-| `Cargo.toml` members, dependencies, `dist` profile | set           | `crates/*`; the rest omitted       | specific to containers' crates |
+| `Cargo.toml` members, `license`, `repository`, dependencies, `dist` profile | set | `crates/*`; the rest omitted | specific to containers' crates |
