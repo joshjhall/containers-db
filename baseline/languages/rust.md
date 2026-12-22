@@ -420,7 +420,8 @@ The subtraction matters: `rdeps(mycrate)` includes `mycrate` itself, so a plain
 `test(/^parser::/) + rdeps(mycrate)` selects the whole crate. The first row can
 still miss a test in another module of the same crate that calls the changed one;
 the full run after merge covers that. nextest does not run doctests, so a
-narrowed run adds `cargo test --doc -p mycrate`.
+narrowed run adds `cargo test --doc`, with `-p` for the changed crate and for
+each crate that depends on it.
 
 ## Size-budget override
 

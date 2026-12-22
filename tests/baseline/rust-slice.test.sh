@@ -287,7 +287,23 @@ layering_problems() {
         fence_after_label justfile "$1"
     } >"$dir/justfile"
     out="$("$SCRIPT_DIR/hook-just-gate.sh" "$dir/lefthook.yml" "$dir/justfile" 2>&1)" ||
-        command printf '%s\n' "$out"
+        command printf 'hook-just-gate.sh failed: %s\n' "$out"
+}
+
+# parse_problems <slice-file>
+parse_problems() {
+    local label block="$WORKDIR/block"
+    for label in rust-toolchain.toml Cargo.toml 'crates/<name>/Cargo.toml' clippy.toml .rustfmt.toml deny.toml tests/run.sh; do
+        fence_after_label "$label" "$1" >"$block"
+        [ -s "$block" ] || {
+            command printf '%s has no block\n' "$label"
+            continue
+        }
+        case "$label" in
+            *.toml) yq -p toml -o json "$block" >/dev/null 2>&1 ;;
+            *) bash -n "$block" 2>/dev/null ;;
+        esac || command printf '%s does not parse\n' "$label"
+    done
 }
 
 # --- The real slice ----------------------------------------------------------
@@ -323,15 +339,7 @@ test_slice_recipes() {
 
 test_slice_blocks_parse() {
     have_tools || return 0
-    local label
-    for label in rust-toolchain.toml Cargo.toml 'crates/<name>/Cargo.toml' clippy.toml .rustfmt.toml deny.toml; do
-        fence_after_label "$label" "$SLICE" >"$WORKDIR/block.toml"
-        assert_true "[ -s \"$WORKDIR/block.toml\" ]" "$label has a non-empty block"
-        assert_true "yq -p toml -o json \"$WORKDIR/block.toml\" >/dev/null" "$label parses as TOML"
-    done
-    fence_after_label tests/run.sh "$SLICE" >"$WORKDIR/run.sh"
-    assert_true "[ -s \"$WORKDIR/run.sh\" ]" "tests/run.sh has a non-empty block"
-    assert_true "bash -n \"$WORKDIR/run.sh\"" "tests/run.sh parses as bash"
+    assert_output_empty "$(parse_problems "$SLICE")" "Every config block is present and parses"
 }
 
 # --- Fixtures: every check must fire -----------------------------------------
@@ -420,6 +428,13 @@ test_fixture_recipes() {
     broken recipe_problems "git ls-files '*.rs'" "git ls-files 'src/*.rs'" 'fmt-rs with no arguments: want'
 }
 
+test_fixture_parse() {
+    have_tools || return 0
+    broken parse_problems 'yanked = "deny"' 'yanked = "deny' 'deny.toml does not parse'
+    broken parse_problems '`deny.toml` — required.' '' 'deny.toml has no block'
+    broken parse_problems 'cd "$ROOT"' 'if cd "$ROOT"' 'tests/run.sh does not parse'
+}
+
 test_fixture_layering() {
     have_tools || return 0
     broken layering_problems 'run: just lint-rs' 'run: cargo clippy' 'does not call just: cargo clippy'
@@ -439,6 +454,7 @@ run_test test_fixture_hooks "Fixture: a wrong guard, glob or missing hook is rep
 run_test test_fixture_ci "Fixture: a missing or skippable CI check is reported"
 run_test test_fixture_member "Fixture: a member crate that inherits nothing is reported"
 run_test test_fixture_recipes "Fixture: a recipe with the wrong arguments is reported"
+run_test test_fixture_parse "Fixture: a missing or malformed block is reported"
 run_test test_fixture_layering "Fixture: a hook that bypasses just is reported"
 
 generate_report
