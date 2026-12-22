@@ -225,7 +225,8 @@ exit "$STUB_EXIT"
 EOT
     # Without a template, macOS mktemp ignores TMPDIR, which would hide a leak.
     command printf '#!/bin/sh\nexec "%s" "$TMPDIR/list.XXXXXX"\n' "$(command -v mktemp)" >"$dir/bin/mktemp"
-    command printf '#!/bin/sh\nexit 1\n' >"$dir/nogit/git"
+    # Lists one file before it fails, so a recipe could act on a partial list.
+    command printf '#!/bin/sh\nprintf "a b.ts\\\\0"\nexit 1\n' >"$dir/nogit/git"
     command chmod +x "$dir/bin/npm" "$dir/bin/mktemp" "$dir/nogit/git"
     for tool in biome tsc vitest; do
         command cp "$dir/bin/npm" "$dir/bin/$tool"
@@ -252,10 +253,7 @@ EOT
             "$(recipe_run "$dir" "$recipe")"
         same "$recipe with one file" "${args}[a b.ts]" "$(recipe_run "$dir" "$recipe" "a b.ts")"
         # Without the file list, a recipe must fail rather than check nothing.
-        case "$(STUB_PATH="$dir/nogit:" recipe_run "$dir" "$recipe")" in
-            "just $recipe failed"*) ;;
-            *) command printf '%s passes when git fails\n' "$recipe" ;;
-        esac
+        same "$recipe when git fails" "just $recipe failed" "$(STUB_PATH="$dir/nogit:" recipe_run "$dir" "$recipe")"
     done
     same js-check "biome[check][--error-on-warnings]" "$(recipe_run "$dir" js-check)"
     same lint-types "tsc[--noEmit][-p][tsconfig.json]" "$(recipe_run "$dir" lint-types)"
@@ -404,7 +402,9 @@ test_fixture_recipes() {
         fi
         broken recipe_problems "${before}git ls-files -z '*.js' '*.jsx'" "${before}git ls-files -z '*.js'" "$recipe with no arguments: want"
         broken recipe_problems "${before}git ls-files -z" "${before}git ls-files" "$recipe with no arguments: want"
-        broken recipe_problems "${before}git ls-files" "${before}: || git ls-files" "$recipe passes when git fails"
+        broken recipe_problems "${before}git ls-files" "${before}: || git ls-files" "$recipe when git fails: want"
+        broken recipe_problems "${before}git ls-files" "${before}failed=1; trap 'exit 1' EXIT; set +e; git ls-files" \
+            "$recipe when git fails: want \"just $recipe failed\", got \"just $recipe failedbiome"
         before="${before%"trap "*}"
         broken recipe_problems "${before}trap 'rm -f \"\$list\"' EXIT" "${before}:" 'a recipe leaves a temporary file'
     done
