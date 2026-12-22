@@ -62,7 +62,11 @@ fn clean_tree_is_sorted_and_slash_joined() {
     s.file("b.txt");
     s.file("a/nested/c.txt");
     s.file("a/d.txt");
-    assert_eq!(s.collect(), ["a/d.txt", "a/nested/c.txt", "b.txt"]);
+    s.file("café notes.txt");
+    assert_eq!(
+        s.collect(),
+        ["a/d.txt", "a/nested/c.txt", "b.txt", "café notes.txt"]
+    );
 }
 
 #[test]
@@ -180,6 +184,76 @@ fn symlinked_root_is_refused() {
     let root = path_of(&s, "platform");
     std::os::unix::fs::symlink(path_of(&s, "elsewhere"), &root).unwrap();
     collect_under(&root);
+}
+
+#[cfg(unix)]
+#[test]
+#[should_panic(expected = "refusing control character in rb-walk-nlf-")]
+fn newline_in_file_name_is_refused() {
+    let s = Scratch::new("nlf");
+    s.file("a\nb.txt");
+    s.collect();
+}
+
+/// The directory is empty, so only its own name can cause the refusal.
+#[cfg(unix)]
+#[test]
+#[should_panic(expected = "refusing control character in rb-walk-nld-")]
+fn newline_in_directory_name_is_refused() {
+    let s = Scratch::new("nld");
+    std::fs::create_dir(path_of(&s, "a\nb")).unwrap();
+    s.collect();
+}
+
+/// The refusal comes before anything prints the name raw: no directive is
+/// emitted for the entry, and the panic message holds the escaped name. The
+/// symlink would also trip the symlink refusal, which prints its path unescaped.
+/// The entry in `sub/` exercises the check inside the recursion.
+#[cfg(unix)]
+#[test]
+fn control_character_is_never_printed_raw() {
+    type Make = fn(&Path);
+    let file: Make = |p| std::fs::write(p, "x").unwrap();
+    let dir: Make = |p| std::fs::create_dir(p).unwrap();
+    let link: Make = |p| std::os::unix::fs::symlink("nowhere", p).unwrap();
+    let newline = ("a\ncargo:rustc-env=X=1", r"a\ncargo:rustc-env=X=1");
+    let non_ascii = ("a\u{85}b", r"a\u{85}b");
+
+    for (what, make, parent, (name, escaped)) in [
+        ("file", file, "", newline),
+        ("directory", dir, "", newline),
+        ("symlink", link, "", newline),
+        ("file with NEL", file, "", non_ascii),
+        ("nested file", file, "sub", newline),
+    ] {
+        let s = Scratch::new("raw");
+        let mut watched = format!("cargo:rerun-if-changed={}\n", s.0.display());
+        if !parent.is_empty() {
+            let dir = path_of(&s, parent);
+            std::fs::create_dir(&dir).unwrap();
+            watched += &format!("cargo:rerun-if-changed={}\n", dir.display());
+        }
+        make(&path_of(&s, parent).join(name));
+
+        let mut directives = Vec::new();
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            walk::embed_table(&s.0, &mut directives)
+        }))
+        .expect_err(what);
+
+        let message = panic.downcast_ref::<String>().expect("formatted message");
+        assert!(
+            message.starts_with("refusing control character in rb-walk-raw-"),
+            "{what}: {message:?}"
+        );
+        assert!(message.contains(escaped), "{what}: {message:?}");
+        assert!(!message.contains(char::is_control), "{what}: {message:?}");
+        assert_eq!(
+            String::from_utf8(directives).expect("directives are UTF-8"),
+            watched,
+            "{what}: only the directories above the entry are watched"
+        );
+    }
 }
 
 #[test]

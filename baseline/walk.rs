@@ -48,6 +48,9 @@ fn watch(path: &Path, directives: &mut impl io::Write) {
 /// on the build host. Any other non-regular entry (FIFO, socket, device) is
 /// refused for the same reason.
 /// So is a `root` that is itself a symlink, which `read_dir` would follow.
+/// A name with a control character is refused before anything prints it: a
+/// newline in one would end its `rerun-if-changed` line early and let the rest
+/// of the name reach cargo as a directive of its own.
 /// Each refusal names the tree (the last component of `root`, e.g. `platform`).
 pub fn collect_files(
     root: &Path,
@@ -73,6 +76,15 @@ pub fn collect_files(
     for entry in entries {
         let entry = entry.expect("failed to read directory entry");
         let path = entry.path();
+        // First, and with `{:?}`: every later message and directive prints the
+        // path unescaped.
+        assert!(
+            !entry
+                .file_name()
+                .to_string_lossy()
+                .contains(char::is_control),
+            "refusing control character in {tree}: {path:?}"
+        );
         let kind = entry.file_type().expect("failed to stat directory entry");
         assert!(
             !kind.is_symlink(),
