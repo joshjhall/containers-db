@@ -154,6 +154,24 @@ fn no_version_resolving_a_conflict_fails() {
     );
 }
 
+/// cli_c needs cli_a's first version and cli_d its second. Every two tools
+/// can agree, but no one version of cli_a suits both.
+#[test]
+fn tools_needing_different_versions_of_another_fail() {
+    assert_unsatisfiable(
+        &[
+            ("cli_a", "1.0.0", &["<2.0"]),
+            ("cli_a", "2.0.0", &[">=3.0"]),
+            ("cli_c", "1.0.0", &[">=1.0, <3.0"]),
+            ("cli_d", "1.0.0", &[">=2.0, <4.0"]),
+        ],
+        "tools/cli_a/versions/1.0.0.json:/requires/0 (<2.0); \
+         tools/cli_a/versions/2.0.0.json:/requires/0 (>=3.0); \
+         tools/cli_c/versions/1.0.0.json:/requires/0 (>=1.0, <3.0); \
+         tools/cli_d/versions/1.0.0.json:/requires/0 (>=2.0, <4.0)",
+    );
+}
+
 /// A pin narrows its version like a range does, so it is no way out of a
 /// conflict it does not itself satisfy.
 #[test]
