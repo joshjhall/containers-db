@@ -298,20 +298,23 @@ as pytest's pin source.
 so a changed `bin/<name>.py` selects every `tests/test_*.py` whose text contains
 `<name>`, whether it calls `load_script("<name>")` or runs `bin/<name>.py`; a
 changed `tests/test_*.py` selects itself. Package variant: a changed
-`src/<pkg>/…` selects `tests/<pkg>/`. A script or package that another one
-imports selects the full suite, because the importer's tests can break too; so
-does a script when any test calls `load_script` with a name that is not a
-literal. A test that builds the script's path at run time any other way is
-missed; the full run after merge covers that. `conftest.py`, `pyproject.toml`,
-`uv.lock`, `uv.toml`, `.python-version`, `tests/requirements.txt`,
-`tests/run.sh`, and CI and hook config are cross-cutting and select the full
-suite, as do a deleted path and any path the mapping does not cover
-(`test-tiers.md` § The selector contract). A deleted script must not narrow to
-the tests that load it: a script that imported it breaks too, and no text match
-finds that script's tests. The rendered `tests/run.sh` has no selector and runs
-the full suite, which is always allowed. A repo that adds one must also make
-`tests/run.sh` pass the selected files **instead of** `tests/`, keeping `tests/`
-for a full run: pytest given both still runs everything.
+`src/<pkg>/…` selects `tests/<pkg>/`, and a changed `test_*.py` there selects
+itself. A script that no test names, or a package with no `tests/<pkg>/`,
+selects the full suite. So does a script or package that another one imports or
+runs, because that one's tests can break too, and a script when any test calls
+`load_script` with a name that is not a literal. Two kinds are missed, and the
+full run after merge covers them: a test or script that builds the changed
+script's path at run time any other way, and a test outside `tests/<pkg>/` that
+uses the package. `conftest.py`, `pyproject.toml`, `uv.lock`, `uv.toml`,
+`.python-version`, `tests/requirements.txt`, `tests/run.sh`, and CI and hook
+config are cross-cutting and select the full suite, as do a deleted path and any
+path the mapping does not cover (`test-tiers.md` § The selector contract). A
+deleted script must not narrow to the tests that load it: a script that imported
+it breaks too, and no text match finds that script's tests. The rendered
+`tests/run.sh` has no selector and runs the full suite, which is always allowed.
+A repo that adds one must also make `tests/run.sh` pass the selected files
+**instead of** `tests/`, keeping `tests/` for a full run: pytest given both
+still runs everything.
 
 **Legacy exception — librarian itself.** The reference repo has no pytest: its
 Python is the `patterns.py` pre-scan ports, tested through the bash harness and

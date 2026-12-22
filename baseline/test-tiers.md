@@ -45,12 +45,13 @@ The selector is where repos get tiering wrong, so its guarantees are fixed:
   drift.
 - **Fails toward running more.** A path the mapping does not cover, a
   **deleted** path, or a **cross-cutting** path — dependency manifests,
-  lockfiles, CI config, the hook config, shared test infrastructure — selects
-  the **full suite**. So does an undecidable range (no merge-base, an empty or
-  unreadable change list). Under-selection is silent; over-selection only costs
-  time. Build the change list with `git diff --no-renames --name-only`: with
-  rename detection on, a rename lists only the new path and hides the deleted
-  one.
+  lockfiles, CI config, the hook config, shared test infrastructure, the
+  selector and its mapping — selects the **full suite**. So does an undecidable
+  range (no merge-base, an empty or unreadable change list), and so does a
+  changed path whose rule matches no test: an empty selection is never a pass.
+  Under-selection is silent; over-selection only costs time. Build the change
+  list with `git diff --no-renames --name-only`: with rename detection on, a
+  rename lists only the new path and hides the deleted one.
 - **States what it can miss.** A mapping is an approximation. A slice names the
   dependents its mapping cannot see and does not send to the full suite; the full
   run after merge covers those.
@@ -103,9 +104,9 @@ without one. The shapes:
   `rdeps(mycrate)` includes `mycrate` itself.
 - **Python** — pytest node selection: in a package, map `src/<pkg>/…` to
   `tests/<pkg>/`; in a flat scripts repo, select the tests whose text names the
-  changed script. A script or package that another one imports selects the full
-  suite. Pass the result to the single entry point. A change to `conftest.py`,
-  `pyproject.toml`, or the lockfile is cross-cutting.
+  changed script. A script or package that another one imports or runs selects
+  the full suite. Pass the result to the single entry point. A change to
+  `conftest.py`, `pyproject.toml`, or the lockfile is cross-cutting.
 - **Shell** — test-file selection by text match, librarian's pattern below. A
   script that another script sources or runs selects the full suite.
 
