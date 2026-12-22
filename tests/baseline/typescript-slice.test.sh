@@ -48,9 +48,16 @@ have_tools() {
     done
 }
 
-# json_block <label> <slice-file> — the labelled block as strict JSON: its
-# comment lines (tsconfig.json allows them) are dropped.
-json_block() { fence_after_label "$1" "$2" | command grep -vE '^[[:space:]]*//' || true; }
+# json_block <label> <slice-file> — the labelled block. Only tsconfig.json may
+# hold comments, so only its comment lines are dropped: npm rejects them in
+# package.json, and yq then reports the block as unreadable.
+json_block() {
+    if [ "$1" = tsconfig.json ]; then
+        fence_after_label "$1" "$2" | command grep -vE '^[[:space:]]*//' || true
+    else
+        fence_after_label "$1" "$2"
+    fi
+}
 
 pin_problems() {
     local slice="$1" node deps name version row job image images
@@ -340,6 +347,8 @@ test_fixture_config() {
     broken config_problems '"useIgnoreFile": true' '"useIgnoreFile": false' 'config: -biome.json'
     broken config_problems '"strict": true' '"strict": false' 'config: -tsconfig.json'
     broken config_problems '"include": ["src", "tests"]' '"include": ["src"]' 'config: -tsconfig.json'
+    broken config_problems '  "private": true,' $'  // a comment\n  "private": true,' 'config: -package.json'
+    broken config_problems '  "vcs": {' $'  // a comment\n  "vcs": {' 'config: -biome.json'
     broken config_problems $'  "type": "module",\n' '' 'config: -package.json'
     broken config_problems '  "private": true,' $'  "private": true,\n  "scripts": {},' 'config: +package.json'
     broken config_problems 'ignore-scripts=true' 'ignore-scripts=false' 'config: -.npmrc ignore-scripts=true'
@@ -389,6 +398,9 @@ test_fixture_recipes() {
     broken recipe_problems $'cd "$ROOT"\n' '' 'tests/run.sh: want "vitest[run]", got "just test failed'
     broken recipe_problems 'vitest run "$@"' 'vitest run' 'tests/run.sh with an argument: want'
     broken recipe_problems 'vitest run "$@"' 'vitest run "$@" || true' 'test passes when its tool fails'
+    broken recipe_problems 'false --no-errors-on-unmatched -- "$@"' 'false --no-errors-on-unmatched -- "$@" || true' 'fmt-js passes when its tool fails'
+    broken recipe_problems 'warnings --no-errors-on-unmatched -- "$@"' 'warnings --no-errors-on-unmatched -- "$@" || true' 'lint-js passes when its tool fails'
+    broken recipe_problems '    node_modules/.bin/biome check --error' '    -node_modules/.bin/biome check --error' 'js-check passes when its tool fails'
     broken recipe_problems '    npm audit' '    -npm audit' 'audit-js passes when its tool fails'
     broken recipe_problems '    node_modules/.bin/tsc' '    -node_modules/.bin/tsc' 'lint-types passes when its tool fails'
     # The first file list is fmt-js's; the text after "Warnings fail" reaches lint-js's.
