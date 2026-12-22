@@ -303,13 +303,15 @@ audit-swift:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ ! -e Package.resolved ]; then
-        # A dependency from a URL or a registry needs a lockfile; a local one does not.
-        manifest="$(tr -d '[:space:]' <Package.swift)"
-        remote='\.package\((name:[^,]*,)?(url|id):'
-        if [[ "$manifest" =~ $remote ]]; then
-            echo "ERROR: Package.swift has dependencies but Package.resolved is missing: run 'swift package resolve'" >&2
-            exit 1
-        fi
+        # Only local packages need no lockfile. Drop comment lines and
+        # `.package(path:`; any other `.package(` left is a dependency.
+        manifest="$(cat Package*.swift | sed '/^[[:space:]]*\/\//d' | tr -d '[:space:]' | sed -E 's/\.package\((name:"[^"]*",)?path://g')"
+        case "$manifest" in
+            *".package("*)
+                echo "ERROR: the package has dependencies but no Package.resolved: run 'swift package resolve'" >&2
+                exit 1
+                ;;
+        esac
         echo "No Package.resolved: the package has no dependencies to audit"
         exit 0
     fi

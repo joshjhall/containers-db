@@ -196,9 +196,11 @@ name="${0##*/}"
 case "$name $*" in
     "swift --version")
         [ -n "$STUB_SWIFT" ] || exit 1
-        # A Mac prints this form, and swift-driver's own version before it.
-        echo "swift-driver version: 1.2.3 Apple Swift version $STUB_SWIFT (swiftlang-9.9.9)"
-        echo "Target: arm64-apple-macosx26.0"
+        case "$STUB_OS" in
+            Darwin*) echo "swift-driver version: 1.2.3 Apple Swift version $STUB_SWIFT (swiftlang-9.9.9)" ;;
+            *) echo "Swift version $STUB_SWIFT (swift-$STUB_SWIFT-RELEASE)" ;;
+        esac
+        echo "Target: aarch64-unknown-linux-gnu"
         exit 0
         ;;
     "uname -s") echo "${STUB_OS% *}"; exit 0 ;;
@@ -268,6 +270,9 @@ recipe_problems() {
     for recipe in check-swift fmt-swift fmt-swift-check test; do
         same "$recipe with another Swift" "just $recipe failed" "$(STUB_SWIFT="${STUB_SWIFT}0" recipe_run "$dir" "$recipe")"
     done
+    same "check-swift on a Mac" "(nothing)" "$(STUB_OS="Darwin arm64" recipe_run "$dir" check-swift)(nothing)"
+    same "check-swift on a Mac with another Swift" "just check-swift failed" \
+        "$(STUB_OS="Darwin arm64" STUB_SWIFT="${STUB_SWIFT}0" recipe_run "$dir" check-swift)"
     # The hint matters most when there is no Swift at all.
     out="$(cd "$dir/repo" && env -u BASH_ENV STUB_SWIFT="" PATH="$dir/bin:$PATH" just check-swift 2>&1 || true)"
     case "$out" in
@@ -281,16 +286,23 @@ recipe_problems() {
         "$(STUB_SWIFT=6.5.1 recipe_run "$dir" check-swift)"
     command mv "$dir/pin" "$dir/repo/.swift-version"
     command cp "$dir/repo/Package.swift" "$dir/manifest"
-    for out in '' '.package(path: "../Local")'; do
+    for out in '' '.package(path: "../Local")' '.package(name: "x", path: "../Local")' \
+        '    // .package(url: "https://example.com/x", from: "1.0.0"),'; do
         command printf '%s\n' "$out" >>"$dir/repo/Package.swift"
         same "audit-swift without Package.resolved" "(nothing)" "$(recipe_run "$dir" audit-swift)(nothing)"
     done
     for out in '.package(url: "https://example.com/x")' $'.package(\n    url: "https://example.com/x")' \
-        '.package(name: "x", url: "https://example.com/x")' '.package(id: "a.b")'; do
+        '.package(name: "x", url: "https://example.com/x")' '.package(id: "a.b")' \
+        $'.package(\n    // why\n    url: "https://example.com/x")' '.package(/* why */ url: "https://example.com/x")'; do
         command cp "$dir/manifest" "$dir/repo/Package.swift"
         command printf '%s\n' "$out" >>"$dir/repo/Package.swift"
         same "audit-swift with an unlocked dependency" "just audit-swift failed" "$(recipe_run "$dir" audit-swift)"
     done
+    # SwiftPM prefers a manifest made for the running version.
+    command cp "$dir/manifest" "$dir/repo/Package.swift"
+    echo '.package(url: "https://example.com/x")' >"$dir/repo/Package@swift-6.3.swift"
+    same "audit-swift with a versioned manifest" "just audit-swift failed" "$(recipe_run "$dir" audit-swift)"
+    command rm "$dir/repo/Package@swift-6.3.swift"
     command touch "$dir/repo/Package.resolved"
     same audit-swift 'osv-scanner[scan][source][--lockfile][Package.resolved]' "$(recipe_run "$dir" audit-swift)"
     same tests/run.sh 'swift[test][--force-resolved-versions]' "$(recipe_run "$dir" test)"
@@ -350,15 +362,16 @@ selector_command_problems() {
     local dir="$WORKDIR/selector" file want
     command mkdir -p "$dir/bin"
     command awk '/^\*\*Selector\.\*\*/ { s = 1 } p && /^```$/ { exit } p { print } s && /^```bash$/ { p = 1 }' "$1" >"$dir/cmd.sh"
-    # App uses Core. Core-Tests' module name differs from its target name. Bare
+    # AppTests reaches Core only through App, and Core-Tests reaches it twice.
+    # Core-Tests' module name differs from its target name. Bare
     # has no test, and CoreX only looks like Core.
     command cat >"$dir/bin/swift" <<'EOF'
 #!/bin/sh
 [ "$*" = "package describe --type json" ] || exit 1
 cat <<'JSON'
 {"name":"Example","targets":[
-{"name":"Core-Tests","c99name":"Core_Tests","path":"tests/CoreTests","target_dependencies":["Core"],"type":"test"},
-{"name":"AppTests","c99name":"AppTests","path":"tests/AppTests","target_dependencies":["App","Core"],"type":"test"},
+{"name":"Core-Tests","c99name":"Core_Tests","path":"tests/CoreTests","target_dependencies":["Core","App"],"type":"test"},
+{"name":"AppTests","c99name":"AppTests","path":"tests/AppTests","target_dependencies":["App"],"type":"test"},
 {"name":"CoreXTests","c99name":"CoreXTests","path":"tests/CoreXTests","target_dependencies":["CoreX"],"type":"test"},
 {"name":"Core","c99name":"Core","path":"Sources/Core","type":"library"},
 {"name":"CoreX","c99name":"CoreX","path":"Sources/CoreX","type":"library"},
@@ -375,7 +388,7 @@ EOF
     done <<'EOF'
 Sources/Core/a.swift ^(AppTests|Core_Tests)[.]
 Sources/Core/Resources/a.json ^(AppTests|Core_Tests)[.]
-Sources/App/a.swift ^(AppTests)[.]
+Sources/App/a.swift ^(AppTests|Core_Tests)[.]
 Sources/CoreX/a.swift ^(CoreXTests)[.]
 tests/CoreTests/a.swift ^(Core_Tests)[.]
 Sources/Bare/a.swift
@@ -477,7 +490,8 @@ test_fixture_recipes() {
     broken recipe_problems 'fmt-swift *files: check-swift' 'fmt-swift *files:' 'fmt-swift with another Swift: want'
     broken recipe_problems 'fmt-swift-check: check-swift' 'fmt-swift-check:' 'fmt-swift-check with another Swift: want'
     broken recipe_problems $'just check-swift\n' '' 'test with another Swift: want'
-    broken recipe_problems 's/.*Swift version' 's/^Swift version' 'fmt-swift with no arguments: want'
+    broken recipe_problems 's/.*Swift version' 's/^Swift version' 'check-swift on a Mac: want'
+    broken recipe_problems 's/.*Swift version' 's/.*Apple Swift version' 'fmt-swift with no arguments: want'
     broken recipe_problems '--in-place --parallel -- "$@"' '--in-place --parallel -- $@' 'fmt-swift with one file: want'
     broken recipe_problems 'format lint --strict' 'format lint' 'fmt-swift-check with no arguments: want'
     broken recipe_problems '[ "$#" -eq 0 ] || swift format format' 'swift format format' 'fmt-swift with no Swift files: want'
@@ -494,10 +508,10 @@ test_fixture_recipes() {
     done
     broken recipe_problems $'\\1/p\')" || true' $'\\1/p\')"' 'check-swift gives no hint when swift fails'
     broken recipe_problems 'have="$have.0"' ':' 'check-swift with a .0 pin: want'
-    broken recipe_problems '(url|id):' '(url):' 'audit-swift with an unlocked dependency: want'
-    broken recipe_problems '(name:[^,]*,)?' '' 'audit-swift with an unlocked dependency: want'
-    broken recipe_problems "tr -d '[:space:]' <Package.swift" 'cat Package.swift' 'audit-swift with an unlocked dependency: want'
-    broken recipe_problems '(url|id):' '' 'audit-swift without Package.resolved: want'
+    broken recipe_problems '*".package("*)' '*".package(url:"*)' 'audit-swift with an unlocked dependency: want'
+    broken recipe_problems 'cat Package*.swift' 'cat Package.swift' 'audit-swift with a versioned manifest: want'
+    broken recipe_problems '(name:"[^"]*",)?' '' 'audit-swift without Package.resolved: want'
+    broken recipe_problems " | sed '/^[[:space:]]*\\/\\//d'" '' 'audit-swift without Package.resolved: want'
     broken recipe_problems 'if [ ! -e Package.resolved ]' 'if false' 'audit-swift without Package.resolved: want'
     broken recipe_problems '--lockfile Package.resolved' '--lockfile Package.resolved || true' 'audit-swift passes when its tool fails'
     broken recipe_problems 'swift test --force-resolved-versions "$@"' 'swift test "$@"' 'tests/run.sh: want'
@@ -524,6 +538,7 @@ test_fixture_selector() {
     broken selector_command_problems '| users
     | select' '
     | select' 'selector for Sources/Core/a.swift: want'
+    broken selector_command_problems 'index($n)) | users)' 'index($n)) | .)' 'selector for Sources/Core/a.swift: want'
     broken selector_command_problems '| .c99name' '| .name' 'selector for tests/CoreTests/a.swift: want'
     broken selector_command_problems '($dir + "/")' '($dir)' 'selector for Sources/CoreX/a.swift: want'
     broken selector_command_problems 'select(.type == "test") | ' '' 'selector for Sources/Bare/a.swift: want'
