@@ -722,6 +722,19 @@ test_fixture_selector_missing() {
         "A Selector paragraph in another section is reported missing"
 }
 
+test_fixture_selector_heading() {
+    local slice="$WORKDIR/selector-heading.md"
+    command printf '# S\n\n## Test framework & runner (notes)\n\n**Selector.** Maps.\n' >"$slice"
+    assert_output_empty "$(selector_problems "$slice")" \
+        "A heading with trailing text still opens the section"
+    command printf '# S\n\n## Test framework & runner\n**Selector.** Maps.\n' >"$slice"
+    assert_output_empty "$(selector_problems "$slice")" \
+        "A Selector paragraph directly under the heading passes"
+    command printf '# S\n\n## Test framework & runners\n\n**Selector.** Maps.\n' >"$slice"
+    assert_contains "$(selector_problems "$slice")" "missing selector:" \
+        "A heading that only starts with the section's name does not open it"
+}
+
 test_fixture_selector_empty() {
     assert_contains "$(selector_problems "$(selector_fixture '**Selector.**  ')")" "empty selector:" \
         "A Selector marker with no text is reported"
@@ -763,6 +776,7 @@ run_test test_fixture_headings_nested_fence "Fixture: slice_headings shares the 
 run_test test_fixture_ini_block_unterminated "Fixture: an unterminated ini fence or absent heading parses empty"
 run_test test_fixture_selector_present "Fixture: a slice with a Selector paragraph passes"
 run_test test_fixture_selector_missing "Fixture: an absent, fenced, mid-paragraph or misplaced Selector is reported"
+run_test test_fixture_selector_heading "Fixture: Selector heading variants (trailing text, no blank line, prefix only)"
 run_test test_fixture_selector_empty "Fixture: a Selector marker with no text is reported"
 
 generate_report
