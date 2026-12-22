@@ -6,7 +6,7 @@
 #
 #   - the Go, golangci-lint and govulncheck versions agree everywhere the slice
 #     writes them;
-#   - .golangci.yml is the expected one;
+#   - .golangci.yml and the Dependabot entry are the expected ones;
 #   - the hooks are exactly the expected ones, so gofmt and the tests gain no
 #     skip guard and no glob loses a file that changes the result;
 #   - the recipes and tests/run.sh call the tools with the right arguments and
@@ -90,7 +90,8 @@ pin_problems() {
     done <<<"$images"
 }
 
-# config_problems <slice-file> — compares .golangci.yml whole.
+# config_problems <slice-file> — compares .golangci.yml and the Dependabot entry
+# whole.
 config_problems() {
     local want
     want="$(
@@ -108,6 +109,9 @@ EOF
       to_entries[] | .key as $k | (
         (select($k != "linters") | $k + " " + (.value | to_json(0))),
         (select($k == "linters") | .value | to_entries[] | "linters." + .key + " " + (.value | to_json(0))))')"
+    differs dependabot.yml \
+        '[{"package-ecosystem":"gomod","directory":"/","schedule":{"interval":"weekly"},"groups":{"gomod":{"patterns":["*"]}}}]' \
+        "$(fence_after_label .github/dependabot.yml "$1" | yq -r 'to_json(0)')"
 }
 
 # hook_problems <slice-file> — compares every hook whole, so a key or a glob
@@ -371,6 +375,7 @@ test_fixture_config() {
     broken config_problems 'require-explanation: true' 'require-explanation: false' '.golangci.yml: -linters.settings'
     broken config_problems 'path: _test\.go' 'path: .*' '.golangci.yml: -linters.exclusions'
     broken config_problems '  max-same-issues: 0' '  max-same-issues: 3' '.golangci.yml: -issues'
+    broken config_problems 'package-ecosystem: gomod' 'package-ecosystem: npm' 'dependabot.yml: -['
     broken config_problems 'allow-serial-runners: true' 'tests: false' '.golangci.yml: -run'
 }
 

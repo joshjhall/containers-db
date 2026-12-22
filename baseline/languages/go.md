@@ -139,6 +139,24 @@ missing go is a failure. In a repo with several slices, the `go test` line
 becomes one stage of the composed runner. Run it through `just test`, which
 exports the pinned `GOTOOLCHAIN`.
 
+`.github/dependabot.yml` — required on GitHub: this entry, added to core's
+`updates:` list (`core.md` § 8). Dependabot updates only what the file lists.
+
+```yaml
+- package-ecosystem: gomod
+  directory: /
+  schedule:
+    interval: weekly
+  groups:
+    gomod:
+      patterns:
+        - "*"
+```
+
+This covers the modules in `go.mod`, not the two versions in the justfile: bump
+those by hand. On GitLab, core's `renovate.json` needs no addition: Renovate
+finds `go.mod` by itself.
+
 ## Hook entries
 
 `lefthook.yml` — pre-commit:
