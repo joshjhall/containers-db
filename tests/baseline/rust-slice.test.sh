@@ -199,10 +199,11 @@ EOF
           | (((.value.steps // [])[] | select(has("run")) | .run), (.value.script // [])[])
           | sub("\n$"; "") | split("\n") | .[] | $j + ": " + .' "$WORKDIR/ci.yml")"
         differs "$platform" "$want" "$got"
-        # Any key that makes a job or step conditional or non-blocking.
-        yq -r '[.. | select(tag == "!!map") | keys | .[]] | unique | .[]
-          | select(test("^(if|when|rules|only|except|allow_failure|continue-on-error)$"))' "$WORKDIR/ci.yml" |
-            while IFS= read -r key; do command printf '%s has a skippable check: %s\n' "$platform" "$key"; done
+        # Only these keys are allowed: any other (if, rules, allow_failure,
+        # before_script, ...) could skip a check or let it fail.
+        yq -r '(.[] | keys | .[] | select(test("^(runs-on|steps|stage|image|script)$") | not)),
+          (.[].steps // [] | .[] | keys | .[] | select(test("^(uses|name|run)$") | not))' "$WORKDIR/ci.yml" |
+            while IFS= read -r key; do command printf '%s has an unexpected key: %s\n' "$platform" "$key"; done
     done
 }
 
@@ -371,11 +372,13 @@ test_fixture_ci() {
     have_tools || return 0
     broken ci_problems '    - run: just deny-rs' '    - run: echo skipped' 'GitHub: -rust-security: just deny-rs'
     broken ci_problems $'    - just lint-rs\n' '' 'GitLab: -rust-lint: just lint-rs'
-    broken ci_problems '  stage: security' $'  stage: security\n  allow_failure: true' 'GitLab has a skippable check: allow_failure'
-    broken ci_problems '  stage: security' $'  stage: security\n  when: manual' 'GitLab has a skippable check: when'
-    broken ci_problems '  stage: security' $'  stage: security\n  rules: []' 'GitLab has a skippable check: rules'
-    broken ci_problems $'rust-security:\n' $'rust-security:\n  if: false\n' 'GitHub has a skippable check: if'
-    broken ci_problems '    - run: just test' $'    - run: just test\n      continue-on-error: true' 'GitHub has a skippable check: continue-on-error'
+    broken ci_problems '  stage: security' $'  stage: security\n  allow_failure: true' 'GitLab has an unexpected key: allow_failure'
+    broken ci_problems '  stage: security' $'  stage: security\n  when: manual' 'GitLab has an unexpected key: when'
+    broken ci_problems '  stage: security' $'  stage: security\n  before_script: [exit 0]' 'GitLab has an unexpected key: before_script'
+    broken ci_problems '  stage: security' $'  stage: security\n  inherit: {default: false}' 'GitLab has an unexpected key: inherit'
+    broken ci_problems '  stage: security' $'  stage: security\n  rules: []' 'GitLab has an unexpected key: rules'
+    broken ci_problems $'rust-security:\n' $'rust-security:\n  if: false\n' 'GitHub has an unexpected key: if'
+    broken ci_problems '    - run: just test' $'    - run: just test\n      continue-on-error: true' 'GitHub has an unexpected key: continue-on-error'
     broken ci_problems '    - run: just test' '    - run: just test || true' 'GitHub: +rust-test: just test || true'
     broken ci_problems '    - just deny-rs' '    - command -v cargo-deny && just deny-rs' 'GitLab: -rust-security: just deny-rs'
     broken ci_problems '"cargo-deny@$deny_version"' 'cargo-deny' 'GitHub: +rust-security: cargo install --locked cargo-deny'
@@ -392,6 +395,8 @@ test_fixture_recipes() {
     have_tools || return 0
     broken recipe_problems '|| rustfmt -- "$@"' '|| rustfmt -- $@' 'fmt-rs with one file: want'
     broken recipe_problems '[ "$#" -eq 0 ] || rustfmt -- "$@"' 'rustfmt -- "$@"' 'fmt-rs with no Rust files ran rustfmt'
+    broken recipe_problems 'rustfmt --check -- "$@"' 'rustfmt -- "$@"' 'fmt-rs-check with no arguments: want'
+    broken recipe_problems '[ "$#" -eq 0 ] || rustfmt --check' 'rustfmt --check' 'fmt-rs-check with no Rust files ran rustfmt'
     broken recipe_problems ' -- -D warnings' '' 'lint-rs: want'
     broken recipe_problems 'cargo deny --locked check' 'cargo deny check' 'deny-rs: want'
     broken recipe_problems 'cargo test --workspace --locked "$@"' 'cargo test "$@"' 'tests/run.sh: want'
