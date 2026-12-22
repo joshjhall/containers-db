@@ -279,9 +279,12 @@ recipe_problems() {
     { command printf 'set positional-arguments\n\n' && command cat "$dir/recipes"; } >"$dir/repo/justfile"
     command printf '\ntest *args:\n    bash tests/run.sh "$@"\n' >>"$dir/repo/justfile"
     fence_after_label tests/run.sh "$1" >"$dir/repo/tests/run.sh"
-    command printf '#!/bin/sh\nfor a; do printf "[%%s]" "$a"; done >>"$STUB_LOG"\nexit "$STUB_EXIT"\n' >"$dir/bin/rustfmt"
+    command printf '#!/bin/sh\n{ printf %%s "${0##*/}"; for a; do printf "[%%s]" "$a"; done; } >>"$STUB_LOG"\nexit "$STUB_EXIT"\n' >"$dir/bin/rustfmt"
     command chmod +x "$dir/bin/rustfmt"
     command cp "$dir/bin/rustfmt" "$dir/bin/cargo"
+    command mkdir -p "$dir/nogit"
+    command printf '#!/bin/sh\nexit 1\n' >"$dir/nogit/git"
+    command chmod +x "$dir/nogit/git"
     repo_git "$dir" init -q
     for recipe in fmt-rs fmt-rs-check; do
         flag=""
@@ -292,17 +295,24 @@ recipe_problems() {
         command mkdir -p "$dir/repo/src"
         command touch "$dir/repo/a b.rs" "$dir/repo/src/lib.rs" "$dir/repo/untracked.rs"
         repo_git "$dir" add "a b.rs" src/lib.rs
-        same "$recipe with no arguments" "${flag}[--][a b.rs][src/lib.rs]" "$(recipe_run "$dir" "$recipe")"
+        same "$recipe with no arguments" "rustfmt${flag}[--][a b.rs][src/lib.rs]" "$(recipe_run "$dir" "$recipe")"
     done
-    same "fmt-rs with one file" "[--][a b.rs]" "$(recipe_run "$dir" fmt-rs "a b.rs")"
-    same lint-rs "[clippy][--workspace][--all-targets][--locked][--][-D][warnings]" "$(recipe_run "$dir" lint-rs)"
-    same deny-rs "[deny][--locked][check]" "$(recipe_run "$dir" deny-rs)"
-    same tests/run.sh "[test][--workspace][--locked]" "$(recipe_run "$dir" test)"
-    same "tests/run.sh with an argument" "[test][--workspace][--locked][a b]" "$(recipe_run "$dir" test "a b")"
+    same "fmt-rs with one file" "rustfmt[--][a b.rs]" "$(recipe_run "$dir" fmt-rs "a b.rs")"
+    same lint-rs "cargo[clippy][--workspace][--all-targets][--locked][--][-D][warnings]" "$(recipe_run "$dir" lint-rs)"
+    same deny-rs "cargo[deny][--locked][check]" "$(recipe_run "$dir" deny-rs)"
+    same tests/run.sh "cargo[test][--workspace][--locked]" "$(recipe_run "$dir" test)"
+    same "tests/run.sh with an argument" "cargo[test][--workspace][--locked][a b]" "$(recipe_run "$dir" test "a b")"
     for recipe in fmt-rs fmt-rs-check lint-rs deny-rs test; do
         case "$(STUB_EXIT=1 recipe_run "$dir" "$recipe")" in
             "just $recipe failed"*) ;;
             *) command printf '%s passes when its tool fails\n' "$recipe" ;;
+        esac
+    done
+    # Without the file list, a recipe must fail rather than check nothing.
+    for recipe in fmt-rs fmt-rs-check; do
+        case "$(STUB_PATH="$dir/nogit:" recipe_run "$dir" "$recipe")" in
+            "just $recipe failed"*) ;;
+            *) command printf '%s passes when git fails\n' "$recipe" ;;
         esac
     done
 }
@@ -310,14 +320,15 @@ recipe_problems() {
 repo_git() { (cd "$1/repo" && shift && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git "$@"); }
 
 # recipe_run <dir> <recipe> [args] — prints the arguments the stub was given,
-# after `just <recipe> failed` if it did. STUB_EXIT is the stub's exit code.
+# after `just <recipe> failed` if it did. STUB_EXIT is the stub's exit code;
+# STUB_PATH goes in front of PATH.
 # BASH_ENV is unset because a startup file that rebuilds PATH would hide it.
 recipe_run() {
     local dir="$1"
     shift
     : >"$dir/log"
     (cd "$dir/repo" && env -u BASH_ENV -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
-        STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" PATH="$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
+        STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" PATH="${STUB_PATH:-}$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
         command printf 'just %s failed' "$*"
     command cat "$dir/log"
 }
@@ -492,6 +503,10 @@ test_fixture_recipes() {
     broken recipe_problems '[ "$#" -eq 0 ] || rustfmt -- "$@"' 'rustfmt -- "$@"' 'fmt-rs with no Rust files ran rustfmt'
     broken recipe_problems 'rustfmt --check -- "$@"' 'rustfmt -- "$@"' 'fmt-rs-check with no arguments: want'
     broken recipe_problems '[ "$#" -eq 0 ] || rustfmt --check' 'rustfmt --check' 'fmt-rs-check with no Rust files ran rustfmt'
+    broken recipe_problems 'cargo clippy' 'rustfmt clippy' 'lint-rs: want'
+    broken recipe_problems 'rustfmt --check -- "$@"' 'cargo --check -- "$@"' 'fmt-rs-check with no arguments: want'
+    broken recipe_problems "git ls-files '*.rs')" "git ls-files '*.rs' || true)" 'fmt-rs passes when git fails'
+    broken recipe_problems $'pipefail\n    list="$(git ls-files \'*.rs\')"' $'pipefail\n    list="$(git ls-files \'*.rs\' || true)"' 'fmt-rs-check passes when git fails'
     broken recipe_problems '-- -D warnings' '-- -D warnings || true' 'lint-rs passes when its tool fails'
     broken recipe_problems '    cargo deny --locked' '    -cargo deny --locked' 'deny-rs passes when its tool fails'
     broken recipe_problems 'rustfmt --check -- "$@"' 'rustfmt --check -- "$@" || true' 'fmt-rs-check passes when its tool fails'
