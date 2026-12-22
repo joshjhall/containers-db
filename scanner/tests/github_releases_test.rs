@@ -207,6 +207,16 @@ async fn pins_an_artifact_every_statement_agrees_on() {
     assert_eq!(pin(&server, Evidence::Publisher).await.unwrap(), GOOD);
 }
 
+/// A sidecar's name already says what it covers, so it may hold only a hash.
+#[tokio::test]
+async fn pins_an_artifact_from_a_bare_hash_sidecar() {
+    let server = MockServer::start().await;
+    let sidecar = format!("{ASSET}.sha256");
+    let assets = json!([{ "name": ASSET }, { "name": sidecar }]);
+    release(&server, assets, &[(&sidecar, GOOD)]).await;
+    assert_eq!(pin(&server, Evidence::Publisher).await.unwrap(), GOOD);
+}
+
 #[tokio::test]
 async fn refuses_a_publisher_checksum_that_disagrees_naming_everything() {
     let bad = "a".repeat(64);

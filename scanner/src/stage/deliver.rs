@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::plan::{
     Activity, Kind, Manifest, Plan, StagedFile, check_additive, check_known_tool, check_pins,
-    check_rerender,
+    check_rerender, check_version_policy,
 };
 use crate::adapter::{ToolIndex, UpstreamVersion};
 use crate::adapters::TlsRoots;
@@ -309,6 +309,7 @@ pub(crate) fn deliver_plan_with(
 ) -> Result<Outcome> {
     plan.check()?;
     check_additive(repo_root, plan)?;
+    check_version_policy(repo_root, plan)?;
     check_rerender(repo_root, plan)?;
     check_pins(plan, hash_of)?;
     let source_repo = match write_and_gate(repo_root, plan, Schemas::Skip) {

@@ -456,6 +456,9 @@ treats the plan as untrusted:
   files match exactly. A plan can choose *which* releases to add; install
   URLs and every other field except Tier 2 checksums come from the checkout. Since the
   bytes are identical, `stage`'s ajv verdict covers what `deliver` writes.
+- **Versions follow the scan's own rules.** For a GitHub-releases tool,
+  `deliver` refuses a version form the tool doesn't catalog, or one not above
+  every cataloged version (below, for a backfill).
 - **Tier 2 checksums are proven, not trusted.** They are the one file input
   the checkout can't supply. `deliver` downloads each pinned artifact again,
   from the URL its own checkout renders, and refuses the plan if the hash

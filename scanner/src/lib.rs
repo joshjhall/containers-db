@@ -1130,6 +1130,32 @@ mod tests {
         assert_eq!(git(p, &["status", "--porcelain"]), "");
     }
 
+    /// Genuine renders, so nothing but the version rules can refuse them.
+    #[test]
+    fn delivery_refuses_a_version_the_tools_policy_does_not_catalog() {
+        let repo = catalog_repo();
+        let p = repo.path();
+        let versions = p.join("tools/typos/versions");
+        std::fs::create_dir_all(&versions).unwrap();
+        let index = r#"{ "id": "typos", "available": [{ "version": "0.9.0" }] }"#;
+        std::fs::write(p.join("tools/typos/index.json"), index).unwrap();
+        std::fs::write(versions.join("0.9.0.json"), r#"{ "version": "0.9.0" }"#).unwrap();
+        for (version, want) in [
+            (
+                "1.0.0-rc.1",
+                "\"1.0.0-rc.1\" is not a version this tool catalogs",
+            ),
+            ("0.8.0", "0.8.0 is not above every cataloged version"),
+        ] {
+            let kind = Kind::Scan {
+                date: NaiveDate::from_ymd_opt(2026, 10, 17).unwrap(),
+            };
+            let plan = rendered_plan_for(p, "typos", kind, version);
+            let err = stage::deliver_plan(p, &plan, no_pr).unwrap_err();
+            assert_eq!(err.to_string(), format!("plan for `typos`: {want}"));
+        }
+    }
+
     /// Two versions with two methods each, where only the very last pin is bad.
     #[test]
     fn delivery_rehashes_every_version_and_method() {

@@ -10,8 +10,9 @@ use serde_json::Value;
 
 use super::deliver::render_files;
 use crate::activity::{ActivitySignals, Score};
-use crate::adapter::UpstreamVersion;
+use crate::adapter::{ToolIndex, UpstreamVersion};
 use crate::adapters::github_releases;
+use crate::generate::release_key;
 use crate::pin::{self, Pins};
 use crate::pr;
 
@@ -169,6 +170,35 @@ pub(super) fn check_additive(repo_root: &Path, plan: &Plan) -> Result<()> {
         existing.is_empty(),
         "plan for `{id}`: refusing to overwrite already-cataloged version(s) {existing:?}"
     );
+    Ok(())
+}
+
+/// Hold a GitHub-releases tool's plan to the rules its scan follows: a version
+/// form the tool's policy catalogs, above every cataloged version (below, for
+/// a backfill). Otherwise a tampered plan could add a pre-release, or a
+/// version that makes every later scan of the tool fail.
+pub(super) fn check_version_policy(repo_root: &Path, plan: &Plan) -> Result<()> {
+    let id = &plan.tool_id;
+    let Some(policy) = github_releases::policy_for(id) else {
+        return Ok(());
+    };
+    let index = ToolIndex::from_path(&repo_root.join("tools").join(id).join("index.json"))?;
+    let cataloged = index.available_versions();
+    for v in &plan.new_versions {
+        anyhow::ensure!(
+            policy.catalogs(v),
+            "plan for `{id}`: {v:?} is not a version this tool catalogs"
+        );
+        let key = release_key(v);
+        let (in_range, side) = match plan.kind {
+            Kind::Scan { .. } => (cataloged.iter().all(|c| key > release_key(c)), "above"),
+            Kind::Backfill { .. } => (cataloged.iter().all(|c| key < release_key(c)), "below"),
+        };
+        anyhow::ensure!(
+            in_range,
+            "plan for `{id}`: {v} is not {side} every cataloged version"
+        );
+    }
     Ok(())
 }
 
@@ -337,7 +367,7 @@ impl Plan {
             // could name a version the same plan adds, whose checksum the
             // token job has no publisher evidence for.
             anyhow::ensure!(
-                !github_releases::is_registered(id),
+                github_releases::policy_for(id).is_none(),
                 "plan for `{id}`: a scan never changes this tool's default version, but the plan sets {dv}"
             );
         }
@@ -766,5 +796,57 @@ pub(super) mod tests {
             .map(|e| e.to_string())
             .unwrap_or_default();
         assert!(!err.contains("default version"), "{err}");
+    }
+
+    #[test]
+    fn check_version_policy_holds_a_plan_to_the_scans_own_rules() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (id, versions) in [
+            ("typos", ["1.2.0", "1.3.0"]),
+            ("conform", ["0.1.0-alpha.31", "0.1.0-alpha.32"]),
+            ("node", ["22.0.0", "24.0.0"]),
+        ] {
+            let dir = tmp.path().join("tools").join(id);
+            std::fs::create_dir_all(&dir).unwrap();
+            let available = versions.map(|v| serde_json::json!({ "version": v }));
+            let index = serde_json::json!({ "id": id, "available": available });
+            std::fs::write(dir.join("index.json"), index.to_string()).unwrap();
+        }
+        let scan = Kind::Scan {
+            date: "2026-06-01".parse().unwrap(),
+        };
+        let backfill = Kind::Backfill {
+            from: "0.1.0".into(),
+        };
+        let check = |id: &str, kind: &Kind, version: &str| {
+            let mut plan = crate::stage::plan_for_tests();
+            plan.tool_id = id.into();
+            plan.kind = kind.clone();
+            plan.new_versions = vec![version.into()];
+            let result = check_version_policy(tmp.path(), &plan);
+            result.err().map(|e| e.to_string()).unwrap_or_default()
+        };
+        assert_eq!(check("typos", &scan, "1.10.0"), "");
+        assert_eq!(check("typos", &backfill, "1.1.9"), "");
+        assert_eq!(check("conform", &scan, "0.1.0-alpha.33"), "");
+        assert_eq!(check("conform", &scan, "0.1.0"), "");
+        // Not one of this adapter's tools: a backport is fine.
+        assert_eq!(check("node", &scan, "22.1.0"), "");
+        for version in ["nightly", "1.4.0-rc.1", "1.4"] {
+            assert_eq!(
+                check("typos", &scan, version),
+                format!("plan for `typos`: {version:?} is not a version this tool catalogs")
+            );
+        }
+        for version in ["1.2.5", "1.3.0"] {
+            assert_eq!(
+                check("typos", &scan, version),
+                format!("plan for `typos`: {version} is not above every cataloged version")
+            );
+        }
+        assert_eq!(
+            check("typos", &backfill, "1.2.5"),
+            "plan for `typos`: 1.2.5 is not below every cataloged version"
+        );
     }
 }

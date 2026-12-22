@@ -50,6 +50,24 @@ pub struct Policy {
     pub prereleases: bool,
 }
 
+impl Policy {
+    /// Whether `version` has a form this policy catalogs: `X.Y.Z`, or with a
+    /// pre-release suffix where those are allowed.
+    pub fn catalogs(&self, version: &str) -> bool {
+        // The scan orders versions as semver and errors on one it can't
+        // read, so a single odd one would block the whole tool.
+        if Version::parse(version, VersionStyle::Semver).is_err() {
+            return false;
+        }
+        let plain = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '-';
+        is_strict_semver(version)
+            || (self.prereleases
+                && version.split_once('-').is_some_and(|(core, suffix)| {
+                    is_strict_semver(core) && suffix.chars().all(plain)
+                }))
+    }
+}
+
 const fn stable(evidence: Evidence) -> Policy {
     Policy {
         evidence,
@@ -81,16 +99,15 @@ pub const TOOLS: &[(&str, Policy)] = &[
     ("uv", stable(Evidence::Publisher)),
 ];
 
-/// Whether [`GithubReleasesAdapter`] scans `tool_id`.
-pub fn is_registered(tool_id: &str) -> bool {
-    TOOLS.iter().any(|(id, _)| *id == tool_id)
+/// `tool_id`'s policy, if [`GithubReleasesAdapter`] scans it.
+pub fn policy_for(tool_id: &str) -> Option<Policy> {
+    let entry = TOOLS.iter().find(|(id, _)| *id == tool_id);
+    entry.map(|(_, policy)| *policy)
 }
 
 /// Whether `tool_id`'s pins have nothing to be checked against.
 pub fn is_hash_only(tool_id: &str) -> bool {
-    TOOLS
-        .iter()
-        .any(|(id, policy)| *id == tool_id && policy.evidence == Evidence::HashOnly)
+    policy_for(tool_id).is_some_and(|p| p.evidence == Evidence::HashOnly)
 }
 
 pub struct GithubReleasesAdapter {
@@ -132,16 +149,8 @@ impl GithubReleasesAdapter {
     /// The version `tag` names, if the policy catalogs it.
     fn version_of<'a>(&self, tag: &'a str, flagged_prerelease: bool) -> Option<&'a str> {
         let version = strip_v(tag);
-        // The scan orders versions as semver and errors on one it can't
-        // read, so a single odd tag would block the whole tool.
-        Version::parse(version, VersionStyle::Semver).ok()?;
-        if is_strict_semver(version) {
-            return (self.policy.prereleases || !flagged_prerelease).then_some(version);
-        }
-        let (core, suffix) = version.split_once('-')?;
-        let plain = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '-';
-        (self.policy.prereleases && is_strict_semver(core) && suffix.chars().all(plain))
-            .then_some(version)
+        let wanted = self.policy.prereleases || !flagged_prerelease;
+        (wanted && self.policy.catalogs(version)).then_some(version)
     }
 
     /// Everything upstream states about `asset`'s sha256, as (source, hash).
