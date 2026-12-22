@@ -8,6 +8,8 @@
 #     and a dangling symlink, which exists and so is the tool's to report;
 #   - leave out a tracked file that was deleted but not staged;
 #   - fail, without running its tool, when `git ls-files` fails;
+#   - not run its tool when every matching file is gone, because a tool given no
+#     files may check the whole directory;
 #   - leave no temporary file behind.
 #
 # lint-conflicts and lint-large-files run no tool and skip a path that does not
@@ -103,7 +105,7 @@ setup_repo() {
     repo_git "$dir" add -A
     command rm "$dir/repo"/gone.* "$dir/repo/.github/workflows/gone.yml"
     for tool in shellcheck shfmt ruff dprint taplo rumdl actionlint; do
-        command printf '#!/bin/sh\nfor a; do printf "[%%s]" "$a"; done >>"$STUB_LOG"\n' >"$dir/bin/$tool"
+        command printf '#!/bin/sh\n{ printf "ran "; for a; do printf "[%%s]" "$a"; done; } >>"$STUB_LOG"\n' >"$dir/bin/$tool"
     done
     command printf '#!/bin/sh\nprintf "a b.sh\\0"\nexit 1\n' >"$dir/badgit/git"
     command chmod +x "$dir/bin"/* "$dir/badgit/git"
@@ -158,6 +160,13 @@ recipe_problems() {
     run_recipe "$dir" lint-large-files
     [ "$RC" -eq 1 ] && [[ "$OUT" == *"é.md is over 1 MB"* ]] ||
         command printf 'lint-large-files: misses é.md over 1 MB\n'
+    # Every file gone but still tracked: nothing is left to check.
+    command rm -rf "$dir/repo"/*.* "$dir/repo/.github"
+    for recipe in $recipes; do
+        run_recipe "$dir" "$recipe"
+        [ "$RC" -eq 0 ] || command printf '%s: fails with no files: %s\n' "$recipe" "$OUT"
+        [ -z "$ARGS" ] || command printf '%s: runs its tool with no files\n' "$recipe"
+    done
 }
 
 test_recipes() {
@@ -168,9 +177,10 @@ test_recipes() {
 # --- Fixtures: every check must fire -----------------------------------------
 
 # broken <name> <old> <new> <problem> <recipe>... — replaces every <old> in a
-# copy of the justfile, then asserts each recipe reports <problem>.
+# copy of the justfile, then asserts each recipe reports <problem>. Leaves the
+# report in PROBLEMS.
 broken() {
-    local text problems recipe copy="$WORKDIR/$1.just" old="$2" new="$3" problem="$4" name="$1"
+    local text recipe copy="$WORKDIR/$1.just" old="$2" new="$3" problem="$4" name="$1"
     shift 4
     text="$(command cat "$JUSTFILE")"
     [[ "$text" == *"$old"* ]] || {
@@ -178,9 +188,9 @@ broken() {
         return 0
     }
     command printf '%s\n' "${text//"$old"/"$new"}" >"$copy"
-    problems="$(recipe_problems "$name" "$copy")"
+    PROBLEMS="$(recipe_problems "$name" "$copy")"
     for recipe in "$@"; do
-        assert_contains "$problems" "$recipe: $problem" "$name: $recipe reports: $problem"
+        assert_contains "$PROBLEMS" "$recipe: $problem" "$name: $recipe reports: $problem"
     done
 }
 
@@ -188,16 +198,31 @@ TOOL_RECIPES=(fmt-config fmt-toml lint-md lint-actions fmt-sh fmt-sh-check lint-
 
 test_fixture_quoted_names() {
     have_tools || return 0
-    # The old form: git's quoted, newline-separated names.
-    broken quoted 'git ls-files -z' "git ls-files" 'want' "${TOOL_RECIPES[@]}"
-    # Newline-separated names that are read back are still quoted.
-    broken newline "read -r -d ''" 'read -r' 'misses' lint-conflicts lint-large-files
+    # Newline-separated names on both sides, so every file is read but git
+    # quotes é. Changing only one side would read no names at all. Each recipe
+    # must lose the é files and nothing else.
+    local recipe want got line text JUSTFILE="$JUSTFILE"
+    text="$(command cat "$JUSTFILE")"
+    command printf '%s\n' "${text//"read -r -d ''"/read -r}" >"$WORKDIR/newline.just"
+    JUSTFILE="$WORKDIR/newline.just"
+    broken quoted 'git ls-files -z' 'git ls-files' 'misses' lint-conflicts lint-large-files
+    for recipe in "${TOOL_RECIPES[@]}"; do
+        want="$(expected_args "$(recipe_types "$recipe")")"
+        got="$(command printf '%s\n' "$want" | command sed 's/\[[^]]*é[^]]*\]//g')"
+        line="$(command grep -F "$recipe: want $want, got ran " <<<"$PROBLEMS" || true)"
+        [[ "$line" == *"[--]$got" ]] || _fail "quoted: $recipe should be given only $got" "$PROBLEMS"
+    done
 }
 
 test_fixture_missing_and_links() {
     have_tools || return 0
     broken deleted 'if [ -e "$f" ] || [ -L "$f" ]; then' 'if [ -n "$f" ]; then' 'want' "${TOOL_RECIPES[@]}"
     broken links ' || [ -L "$f" ]' '' 'want' "${TOOL_RECIPES[@]}"
+}
+
+test_fixture_no_files() {
+    have_tools || return 0
+    broken nofiles '[ "$#" -eq 0 ] || ' '' 'runs its tool with no files' "${TOOL_RECIPES[@]}"
 }
 
 test_fixture_git_failure_and_cleanup() {
@@ -211,6 +236,7 @@ test_fixture_git_failure_and_cleanup() {
 run_test test_recipes "Deleted, non-ASCII and dangling names, and a failing git"
 run_test test_fixture_quoted_names "Fixture: a mangled name is reported"
 run_test test_fixture_missing_and_links "Fixture: a deleted file or a skipped symlink is reported"
+run_test test_fixture_no_files "Fixture: a tool run without files is reported"
 run_test test_fixture_git_failure_and_cleanup "Fixture: an ignored git failure or a leftover file is reported"
 
 generate_report

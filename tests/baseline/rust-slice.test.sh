@@ -512,10 +512,15 @@ test_fixture_recipes() {
     broken recipe_problems 'cargo clippy' 'rustfmt clippy' 'lint-rs: want'
     broken recipe_problems 'rustfmt --check -- "$@"' 'cargo --check -- "$@"' 'fmt-rs-check with no arguments: want'
     # The first match is in fmt-rs; `\n    ` and four spaces reach fmt-rs-check's.
-    local at
+    local at flag indent
     for at in 'fmt-rs|        ' $'fmt-rs-check|\n    '; do
         broken recipe_problems "${at#*|}git ls-files -z '*.rs' >\"\$list\"" "${at#*|}git ls-files -z '*.rs' >\"\$list\" || true" "${at%%|*} passes when git fails"
-        broken recipe_problems "${at#*|}git ls-files -z" "${at#*|}git ls-files" "${at%%|*} with no arguments: want"
+        # Newline-separated on both sides, so every file is read but git quotes é.
+        flag="" indent="        "
+        [ "${at%%|*}" = fmt-rs ] || flag="[--check]" indent="    "
+        broken recipe_problems "${at#*|}git ls-files -z '*.rs' >\"\$list\""$'\n'"${indent}while IFS= read -r -d ''" \
+            "${at#*|}git ls-files '*.rs' >\"\$list\""$'\n'"${indent}while IFS= read -r" \
+            "got \"rustfmt${flag}[--][a b.rs][link.rs][src/lib.rs]\""
         broken recipe_problems "${at#*|}while IFS= read -r -d '' f; do if [ -e \"\$f\" ] || [ -L \"\$f\" ]" "${at#*|}while IFS= read -r -d '' f; do if [ -n \"\$f\" ]" "${at%%|*} with no arguments: want"
         broken recipe_problems "${at#*|}while IFS= read -r -d '' f; do if [ -e \"\$f\" ] || [ -L \"\$f\" ]" "${at#*|}while IFS= read -r -d '' f; do if [ -e \"\$f\" ]" "${at%%|*} with no arguments: want"
         broken recipe_problems "${at#*|}trap 'rm -f \"\$list\"' EXIT" "${at#*|}:" 'a recipe leaves a temporary file'
