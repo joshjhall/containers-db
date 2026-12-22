@@ -316,9 +316,14 @@ jobs:
           tests/baseline/validate-platform.sh
           tests/baseline/validate-platform-mutations.test.sh
           tests/baseline/pin-lockstep.test.sh
+          tests/baseline/rust-slice.test.sh
+          tests/baseline/lib/slice-parsers.sh
 
       - name: Slice contract conformance
         run: bash tests/baseline/validate-slices.sh
+
+      - name: Rust slice (pins, hook guards, CI jobs agree)
+        run: tests/baseline/rust-slice.test.sh
 
       - name: Template gate (manifest, fence parity, rendered-repo hooks)
         run: bash tests/baseline/validate-templates.sh
