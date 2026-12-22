@@ -91,6 +91,22 @@ fn disjoint_tools_fail() {
     );
 }
 
+/// The tool in between accepts both sides, so each has to be compared with all
+/// the others and not only with its neighbour.
+#[test]
+fn a_conflict_between_non_adjacent_tools_fails() {
+    assert_unsatisfiable(
+        &[
+            ("cli_a", "1.0.0", &["<2.0"]),
+            ("cli_c", "1.0.0", &[">=1.0"]),
+            ("cli_d", "1.0.0", &[">=3.0"]),
+        ],
+        "tools/cli_a/versions/1.0.0.json:/requires/0 (<2.0); \
+         tools/cli_c/versions/1.0.0.json:/requires/0 (>=1.0); \
+         tools/cli_d/versions/1.0.0.json:/requires/0 (>=3.0)",
+    );
+}
+
 /// Only one version of a tool is ever installed, so its versions are
 /// alternatives: a release that drops an old language is not a conflict.
 #[test]

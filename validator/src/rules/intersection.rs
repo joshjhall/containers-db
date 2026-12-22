@@ -144,7 +144,7 @@ fn demand(
 /// pairwise all overlap at once. What a set of picks still allows is therefore
 /// the demands that overlap each pick, and sets that allow the same demands
 /// are interchangeable. Keeping one of each bounds the search by the number of
-/// distinct intervals, not by the number of combinations.
+/// distinct intersections, at most quadratic in the number of demands.
 fn satisfiable(choices: &[Vec<Demand>]) -> bool {
     let demands: Vec<&Constraint> = choices.iter().flatten().map(|d| &d.constraint).collect();
     let overlaps: Vec<Vec<bool>> = demands
