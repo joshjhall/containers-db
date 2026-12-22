@@ -201,3 +201,47 @@ table_pin() {
         esac
     done <"$2"
 }
+
+# selector_problems <slice-file>
+# Prints one problem line unless the slice's `## Test framework & runner`
+# section has a paragraph that opens `**Selector.**` with text after it on the
+# same line (slice-contract.md; the rule is in test-tiers.md). Only a line that
+# starts a paragraph counts: a marker inside a fence is example content, and one
+# mid-paragraph is a passing mention.
+selector_problems() {
+    local line in_section=0 fence="" para_start=1 empty=0 rest
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [ -n "$fence" ]; then
+            fence_closes "$fence" "$line" && fence=""
+            continue
+        fi
+        fence_run "$line"
+        if [ -n "$FENCE_RUN" ]; then
+            fence="$FENCE_RUN"
+            para_start=1
+            continue
+        fi
+        case "$line" in
+            '## Test framework & runner' | '## Test framework & runner '*) in_section=1 para_start=1 ;;
+            '## '*) in_section=0 para_start=1 ;;
+            '### '* | '#### '* | '##### '* | '###### '*) para_start=1 ;;
+            '**Selector.**'*)
+                if [ "$in_section" -eq 1 ] && [ "$para_start" -eq 1 ]; then
+                    rest="${line#'**Selector.**'}"
+                    case "$rest" in
+                        *[![:space:]]*) return 0 ;;
+                    esac
+                    empty=1
+                fi
+                para_start=0
+                ;;
+            *[![:space:]]*) para_start=0 ;;
+            *) para_start=1 ;;
+        esac
+    done <"$1"
+    if [ "$empty" -eq 1 ]; then
+        command printf 'empty selector: no text after **Selector.** on its line\n'
+    else
+        command printf 'missing selector: no **Selector.** paragraph under ## Test framework & runner\n'
+    fi
+}

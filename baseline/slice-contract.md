@@ -68,6 +68,12 @@ The test framework, the command that runs the slice's tests, and how that
 command is invoked **from** the repo's single test entry point (`core.md` § 6)
 — never as a second entry point beside it.
 
+It also names the slice's test selector in a paragraph that opens
+`**Selector.**`, with text on that same line: how a changed path maps to a
+subset of tests, which paths are cross-cutting and select the full suite, and
+which dependents the mapping can miss (`test-tiers.md` § The selector contract).
+`tests/baseline/validate-slices.sh` fails a slice without one.
+
 ### Size-budget override
 
 Either `none` (the language uses the default budget) or the language key the

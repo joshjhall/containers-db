@@ -83,8 +83,10 @@ commit-msg:
 - Runs the **same** test entry point CI runs (§ 6), not a hand-picked subset.
 - Re-runs the cheap whole-tree checks that pre-commit only saw a slice of
   (`just fmt-config-check`, `just fmt-toml-check`, `just lint-typos`).
-- `glob:` may narrow *when* the suite runs (e.g. only for pushes touching
-  source or tests); it must not narrow *what* it runs.
+- `glob:` may narrow *when* the suite runs (e.g. only for pushes touching source
+  or tests), unless the hook calls a test selector, which must see every push.
+  Narrowing *what* it runs is done only by the repo's single selector (§ 6 Test
+  tiers), never by a hook-local list.
 
 ### The skip-guard rule
 
@@ -443,6 +445,15 @@ overwrites them, and a drift check never reports them.
 - A gate that cannot run (tool absent) reports itself as **skipped** (§ 1,
   sentinel `77`), never as passed.
 
+### Test tiers
+
+A repo may tier its tests: pre-push runs tests for the diff, the MR/PR gate runs
+tests for the affected units and their dependents, the default branch runs the
+full suite plus coverage after merge, and scheduled and release runs add the
+slow matrices. One selector, shared by every hook and CI job that narrows, picks
+the subset and fails toward the full suite. Running the full suite at every tier
+also conforms. The tier table and the selector contract are in `test-tiers.md`.
+
 ---
 
 ## 7. Size budgets
@@ -475,6 +486,7 @@ What an audit tests, per repo:
 - [ ] each tool version has one source of truth and one accessor; no consumer hardcodes it
 - [ ] `README.md`, `CLAUDE.md` + `AGENTS.md`, and a "Lint and tests" section with exact commands
 - [ ] one test entry point, called by both pre-push and CI
+- [ ] if pre-push or the MR/PR gate runs a subset: every hook or job that does calls one selector with one mapping source, which falls back to the full suite on unmapped, deleted, or cross-cutting paths; the full suite can be forced by a label where the MR/PR gate narrows and by an environment variable where pre-push narrows (`test-tiers.md`)
 - [ ] delete/keep/publish logic has tests
 
 ---
@@ -495,3 +507,7 @@ so an audit run against it starts from a known answer rather than a false green:
 - **CI is not split into lint/test/security stages** — every gate runs inside
   `tests/run-all.sh`, sharded as a matrix, behind a single merge gate.
 - **No trailing-whitespace, EOF-newline, or large-file hook.**
+- **The test selector misses two fallbacks.** A deleted path that a gate still
+  names selects only that gate, and a path matched only by its directory counts
+  as mapped; both should select the full suite (`test-tiers.md` § Reference
+  implementation). The optional patch-identical rebase skip is not implemented.
