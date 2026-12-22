@@ -385,8 +385,10 @@ rust-security:
 - The image tag is a second copy of the Rust pin. Bump it with
   `rust-toolchain.toml`; `tests/baseline/rust-slice.test.sh` fails when this
   slice's copies disagree.
-- An advisory can appear without any change to the repo. Also run `just deny-rs`
-  on a schedule, as containers does.
+- An advisory can appear without any change to the repo, and none of these jobs
+  runs on a schedule. Add one, as containers does. On GitHub, put the
+  `rust-security` steps in a second workflow with an `on: schedule` cron
+  trigger. On GitLab, create a pipeline schedule in the project's settings.
 
 ## Test framework & runner
 
@@ -457,13 +459,13 @@ access) is not listed.
 | Missing cargo      | hook prints a rebuild hint, then fails        | hook fails                         | the hint is about containers' own image |
 | Tests at pre-push  | only the pushed crates                        | full suite                         | `core.md` § 1: the hook runs what CI runs |
 | Lint at pre-push   | no rustfmt or clippy hook                     | both run again                     | `core.md` § 1: the hook runs what CI runs |
-| clippy and rustfmt triggers | crate sources, the root `Cargo.toml` and `.rustfmt.toml` | also `Cargo.lock`, crate manifests, `clippy.toml`, the toolchain and `.cargo/` | each of them can change the result |
-| cargo-deny hook    | runs on every push                            | runs when a manifest, `Cargo.lock` or `deny.toml` changes | nothing else in a push changes the result; the scheduled run finds new advisories |
+| clippy and rustfmt triggers | crate sources, the root `Cargo.toml` and `.rustfmt.toml` | also `Cargo.lock`, crate manifests, `clippy.toml`, the toolchain and `.cargo/` | each of them can change the result. A commit that changes only `.rustfmt.toml` is checked at pre-push, not at pre-commit: the pre-commit hook fixes staged `*.rs` files |
+| cargo-deny hook    | runs on every push                            | runs when a manifest, `Cargo.lock` or `deny.toml` changes | nothing else in a push changes the result; new advisories need the scheduled run described under `## CI job` |
 | Newest stable Rust | a non-blocking clippy job on floating `stable` | omitted                           | `core.md` § 4: exact pins; add it to see new lints before a toolchain bump |
 | cargo-audit, osv-scanner | run beside cargo-deny                   | omitted                            | cargo-deny reads the same RustSec advisories as cargo-audit; osv-scanner is not a Rust tool |
 | CI runners         | an OS matrix                                  | one Linux runner                   | core's jobs use one runner; add a matrix if the repo supports other systems |
 | CI build step      | `cargo build --workspace` after the tests     | omitted                            | `lint-rs` already checks every target |
-| cargo-deny in CI   | separate scheduled workflow                   | `security` stage on every change   | `core.md` § 3: the stage includes the dependency audit |
+| cargo-deny in CI   | separate scheduled workflow                   | `security` stage on every change; the schedule is left to the repo | `core.md` § 3: the stage includes the dependency audit |
 | cargo-deny pin     | `lib/features/rust-dev.sh`                    | `justfile`                         | that script is part of containers' image build |
 | `deny.toml` advisory ignores, license exception, duplicate skips, git source | filled in | empty lists | each entry is specific to containers' dependencies |
 | `deny.toml` `db-path`, `db-urls` | set                             | omitted                            | cargo-deny's defaults fetch the same database |
