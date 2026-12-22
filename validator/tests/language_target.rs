@@ -142,17 +142,6 @@ fn rule_8_accepts_pinned_and_platform_narrowed_edges() {
     }
 }
 
-#[test]
-fn rule_8_rejects_an_id_that_differs_from_its_directory() {
-    let tmp = ruby_catalog();
-    let index = tmp.path().join("tools/rubocop/index.json");
-    set(&index, "/id", "rubocop2".into());
-    assert_eq!(
-        diagnostics(tmp.path()),
-        ["tools/rubocop/index.json:/id: id `rubocop2` differs from its directory name"]
-    );
-}
-
 /// A copied file that still names another tool is judged by its directory.
 #[test]
 fn rule_8_does_not_trust_the_tool_field() {

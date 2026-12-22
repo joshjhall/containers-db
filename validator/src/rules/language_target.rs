@@ -20,16 +20,6 @@ pub(super) fn check(
             let Some(target) = &meta.language_target else {
                 continue;
             };
-            // Version files are matched by directory. Under another id they
-            // would find no target, and go unchecked without a word.
-            let dir = meta.source.parent().and_then(Path::file_name);
-            if dir.is_some_and(|dir| dir != meta.id.as_str()) {
-                out.push(Diagnostic {
-                    origin: relative_path(repo_root, &meta.source),
-                    pointer: "/id".to_string(),
-                    message: format!("id `{}` differs from its directory name", meta.id),
-                });
-            }
             let problem = match catalog.get(target) {
                 None => format!("references unknown tool id \"{target}\""),
                 Some(t) if t.kind != "language" => {

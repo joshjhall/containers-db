@@ -199,6 +199,40 @@ fn a_calver_pin_is_an_exact_range() {
     }
 }
 
+#[test]
+fn a_prerelease_pin_is_an_exact_range() {
+    assert_unsatisfiable(
+        &[
+            ("cli_a", "1.0.0", &["pin 2.0.0-rc.1"]),
+            ("cli_c", "1.0.0", &[">=2.1.0"]),
+        ],
+        "tools/cli_a/versions/1.0.0.json:/requires/0 (2.0.0-rc.1); \
+         tools/cli_c/versions/1.0.0.json:/requires/0 (>=2.1.0)",
+    );
+}
+
+/// The tier examples name no tool, so each is a consumer of its own. Were they
+/// one tool's versions, their conflict would pass as a choice between them.
+#[test]
+fn files_outside_a_versions_directory_are_separate_consumers() {
+    let (tmp, _) = repo(&[]);
+    fs::create_dir_all(tmp.path().join("fixtures")).unwrap();
+    for (tier, range) in [(1, ">=2.0"), (2, "<1.0")] {
+        let requires = json!([{ "tool": "cli_b", "version_constraint": range }]);
+        let doc = json!({ "requires": requires, "install_methods": [] });
+        let path = tmp.path().join(format!("fixtures/tier{tier}-example.json"));
+        fs::write(path, doc.to_string()).unwrap();
+    }
+    assert_eq!(
+        diagnostics_in(&tmp),
+        [
+            "[catalog-wide]: requires[] intersection on `cli_b` is unsatisfiable — \
+          fixtures/tier1-example.json:/requires/0 (>=2.0); \
+          fixtures/tier2-example.json:/requires/0 (<1.0)"
+        ]
+    );
+}
+
 /// No host sees both edges, but the version picker applies each everywhere.
 #[test]
 fn platform_narrowed_edges_still_intersect() {
@@ -223,16 +257,18 @@ fn platform_narrowed_edges_still_intersect() {
 /// it stays quiet even though the other two edges conflict.
 #[test]
 fn an_unparseable_edge_leaves_only_the_parse_diagnostic() {
-    let found = diagnostics(&[
-        ("cli_a", "1.0.0", &[">=2.0"]),
-        ("cli_b", "1.0.0", &[">>1"]),
-        ("cli_c", "1.0.0", &["<1.0"]),
-    ]);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].contains("unparseable constraint `>>1`"),
-        "{found:?}"
-    );
+    for (edge, message) in [
+        (">>1", "unparseable constraint `>>1`"),
+        ("pin >1", "unparseable version literal `>1`"),
+    ] {
+        let found = diagnostics(&[
+            ("cli_a", "1.0.0", &[">=2.0"]),
+            ("cli_b", "1.0.0", &[edge]),
+            ("cli_c", "1.0.0", &["<1.0"]),
+        ]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains(message), "{found:?}");
+    }
 }
 
 /// An unparseable edge silences its own target only.
