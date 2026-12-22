@@ -223,7 +223,8 @@ pub(crate) async fn vet(
     Ok(out)
 }
 
-/// Fetches artifacts and checksum files. Never sends a token.
+/// Fetches artifacts and checksum files. Never sends a token. A file over its
+/// size limit is a [`Refused`], since it is just as big on every retry.
 #[derive(Debug, Clone)]
 pub struct Downloader {
     client: reqwest::Client,
@@ -263,11 +264,10 @@ impl Downloader {
             .map_err(|e| request_error(url, "body read failed", e))?
         {
             total += chunk.len() as u64;
-            anyhow::ensure!(
-                total <= self.max_artifact_bytes,
-                "GET {url}: artifact is over {} bytes",
-                self.max_artifact_bytes
-            );
+            if total > self.max_artifact_bytes {
+                let max = self.max_artifact_bytes;
+                return Err(Refused(format!("{url} is an artifact over {max} bytes")).into());
+            }
             hasher.update(&chunk);
         }
         anyhow::ensure!(total > 0, "GET {url}: empty artifact");
@@ -288,10 +288,10 @@ impl Downloader {
             .map_err(|e| request_error(url, "body read failed", e))?
         {
             body.extend_from_slice(&chunk);
-            anyhow::ensure!(
-                body.len() <= MAX_CHECKSUM_FILE_BYTES,
-                "GET {url}: checksum file is over {MAX_CHECKSUM_FILE_BYTES} bytes"
-            );
+            if body.len() > MAX_CHECKSUM_FILE_BYTES {
+                let max = MAX_CHECKSUM_FILE_BYTES;
+                return Err(Refused(format!("{url} is a checksum file over {max} bytes")).into());
+            }
         }
         Ok(String::from_utf8_lossy(&body).into_owned())
     }
@@ -450,17 +450,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn oversized_downloads_are_cut_off() {
+    async fn oversized_downloads_are_cut_off_and_refused() {
         let body = vec![b'a'; MAX_CHECKSUM_FILE_BYTES + 1];
         let server = serve(ResponseTemplate::new(200).set_body_bytes(body)).await;
         let mut downloader = Downloader::new(TlsRoots::None).unwrap();
         let err = downloader.text(&server.uri()).await.unwrap_err();
-        assert!(err.to_string().contains("checksum file is over"), "{err}");
+        assert!(err.is::<Refused>());
+        assert_eq!(
+            err.to_string(),
+            format!("{} is a checksum file over 1048576 bytes", server.uri())
+        );
         downloader.max_artifact_bytes = 10;
         let err = downloader.sha256(&server.uri()).await.unwrap_err();
-        assert!(
-            err.to_string().contains("artifact is over 10 bytes"),
-            "{err}"
+        assert!(err.is::<Refused>());
+        assert_eq!(
+            err.to_string(),
+            format!("{} is an artifact over 10 bytes", server.uri())
         );
     }
 

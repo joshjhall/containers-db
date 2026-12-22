@@ -292,10 +292,11 @@ it is below the high-water mark and needs a manual PR. A `scanner backfill`
 run fails outright on any refusal.
 
 **An outage is not a refusal.** A timeout or HTTP error while vetting fails
-the whole tool, so the version is retried rather than skipped for good. The
-one exception is a 404 for the release's tag (for bats, its source archive):
-upstream tagged it differently from the tool's URLs, retrying can't fix that,
-and so the version is refused.
+the whole tool, so the version is retried rather than skipped for good. Two
+failures that retrying can't fix refuse the version instead: a 404 for the
+release's tag (for bats, its source archive), which means upstream tagged it
+differently from the tool's URLs, and a file over the download size limit
+(512 MiB for an artifact, 1 MiB for a checksum file).
 
 Only `conform` catalogs pre-releases, since every conform release is an
 alpha. The adapter never moves `default_version`; that stays a reviewed
