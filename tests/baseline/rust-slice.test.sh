@@ -196,7 +196,7 @@ EOF
         )"
         if [ "$platform" = GitHub ]; then
             for job in rust-lint rust-test rust-security; do
-                want="${want/"$job: bash"/"$job on ubuntu-24.04"$'\n'"$job uses actions/checkout@<40-char-sha>"$'\n'"$job: bash"}"
+                want="${want/"$job: bash"/"$job on ubuntu-24.04"$'\n'"$job: uses actions/checkout@<40-char-sha>"$'\n'"$job: bash"}"
             done
         else
             # Core's before_script runs the installer.
@@ -204,12 +204,12 @@ EOF
                 want="${want/"$job: bash bin/install-tools.sh"/"$job stage ${job#rust-}"}"
             done
         fi
-        got="$(yq -r 'to_entries[] | .key as $j | .value | (
+        # Each step becomes one `run`, so the order of the steps is compared too.
+        got="$(yq -r 'with(.[].steps[] | select(has("uses")); .run = "uses " + .uses)
+          | to_entries[] | .key as $j | .value | (
             (select(has("runs-on")) | $j + " on " + .["runs-on"]),
             (select(has("stage")) | $j + " stage " + .stage),
-            ((.steps // [])[] | select(has("uses")) | $j + " uses " + .uses),
-            ((((.steps // [])[] | select(has("run")) | .run), (.script // [])[])
-              | sub("\n$"; "") | split("\n") | .[] | $j + ": " + .)
+            (((.steps // [])[].run, (.script // [])[]) | sub("\n$"; "") | split("\n") | .[] | $j + ": " + .)
           )' "$WORKDIR/ci.yml")"
         differs "$platform" "$want" "$got"
         # Only these keys are allowed: any other (if, rules, allow_failure,
@@ -240,7 +240,7 @@ recipe_problems() {
     { command printf 'set positional-arguments\n\n' && command cat "$dir/recipes"; } >"$dir/repo/justfile"
     command printf '\ntest:\n    bash tests/run.sh\n' >>"$dir/repo/justfile"
     fence_after_label tests/run.sh "$1" >"$dir/repo/tests/run.sh"
-    command printf '#!/bin/sh\nfor a; do printf "[%%s]" "$a"; done >>"$STUB_LOG"\n' >"$dir/bin/rustfmt"
+    command printf '#!/bin/sh\nfor a; do printf "[%%s]" "$a"; done >>"$STUB_LOG"\nexit "$STUB_EXIT"\n' >"$dir/bin/rustfmt"
     command chmod +x "$dir/bin/rustfmt"
     command cp "$dir/bin/rustfmt" "$dir/bin/cargo"
     repo_git "$dir" init -q
@@ -259,18 +259,25 @@ recipe_problems() {
     same lint-rs "[clippy][--workspace][--all-targets][--locked][--][-D][warnings]" "$(recipe_run "$dir" lint-rs)"
     same deny-rs "[deny][--locked][check]" "$(recipe_run "$dir" deny-rs)"
     same tests/run.sh "[test][--workspace][--locked]" "$(recipe_run "$dir" test)"
+    for recipe in fmt-rs fmt-rs-check lint-rs deny-rs test; do
+        case "$(STUB_EXIT=1 recipe_run "$dir" "$recipe")" in
+            "just $recipe failed"*) ;;
+            *) command printf '%s passes when its tool fails\n' "$recipe" ;;
+        esac
+    done
 }
 
 repo_git() { (cd "$1/repo" && shift && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git "$@"); }
 
-# recipe_run <dir> <recipe> [args] — prints the arguments the stub was given.
+# recipe_run <dir> <recipe> [args] — prints the arguments the stub was given,
+# after `just <recipe> failed` if it did. STUB_EXIT is the stub's exit code.
 # BASH_ENV is unset because a startup file that rebuilds PATH would hide it.
 recipe_run() {
     local dir="$1"
     shift
     : >"$dir/log"
     (cd "$dir/repo" && env -u BASH_ENV -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
-        STUB_LOG="$dir/log" PATH="$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
+        STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" PATH="$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
         command printf 'just %s failed' "$*"
     command cat "$dir/log"
 }
@@ -366,6 +373,9 @@ test_fixture_pins() {
     broken pin_problems 'channel = "1.99.0"' 'channel = "stable"' 'not an exact version: "stable"'
     broken pin_problems 'channel = "1.99.0"' 'channel = "1.98.0"' 'older than the MSRV'
     broken pin_problems '["clippy", "rustfmt"]' '["rustfmt"]' 'does not install clippy'
+    broken pin_problems '["clippy", "rustfmt"]' '["clippy"]' 'does not install rustfmt'
+    broken pin_problems '| lint                          | 1.99.0' '| lint | 1.98.0' 'clippy table row: want'
+    broken pin_problems '| format (auto-fix)             | 1.99.0' '| format | 1.98.0' 'rustfmt table row: want'
     broken pin_problems 'image: rust:1.99.0-slim-trixie' 'image: rust:1.98.0-slim-trixie' 'rust-lint image: want'
     broken pin_problems 'image: rust:1.99.0-slim-trixie' 'img: x' 'want 3 GitLab images'
     broken pin_problems 'msrv = "1.99"' 'msrv = "1.98"' 'clippy.toml msrv: want "1.99", got "1.98"'
@@ -400,8 +410,10 @@ test_fixture_ci() {
     broken ci_problems '  stage: security' $'  stage: security\n  rules: []' 'GitLab has an unexpected key: rules'
     broken ci_problems $'rust-security:\n' $'rust-security:\n  if: false\n' 'GitHub has an unexpected key: if'
     broken ci_problems '    - run: just test' $'    - run: just test\n      continue-on-error: true' 'GitHub has an unexpected key: continue-on-error'
-    broken ci_problems 'actions/checkout@<40-char-sha>' 'actions/checkout@main' 'GitHub: +rust-lint uses actions/checkout@main'
-    broken ci_problems '    - run: just test' $'    - uses: some/action@main\n    - run: just test' 'GitHub: +rust-test uses some/action@main'
+    broken ci_problems 'actions/checkout@<40-char-sha>' 'actions/checkout@main' 'GitHub: +rust-lint: uses actions/checkout@main'
+    broken ci_problems '    - run: just test' $'    - uses: some/action@main\n    - run: just test' 'GitHub: +rust-test: uses some/action@main'
+    broken ci_problems $'    - uses: actions/checkout@<40-char-sha> # vX.Y.Z\n    - run: bash bin/install-tools.sh' \
+        $'    - run: bash bin/install-tools.sh\n    - uses: actions/checkout@<40-char-sha> # vX.Y.Z' 'GitHub: -rust-lint'
     broken ci_problems 'runs-on: ubuntu-24.04' 'runs-on: ubuntu-latest' 'GitHub: +rust-lint on ubuntu-latest'
     broken ci_problems '  stage: security' '  stage: test' 'GitLab: +rust-security stage test'
     broken ci_problems '    - run: just test' '    - run: just test || true' 'GitHub: +rust-test: just test || true'
@@ -422,6 +434,11 @@ test_fixture_recipes() {
     broken recipe_problems '[ "$#" -eq 0 ] || rustfmt -- "$@"' 'rustfmt -- "$@"' 'fmt-rs with no Rust files ran rustfmt'
     broken recipe_problems 'rustfmt --check -- "$@"' 'rustfmt -- "$@"' 'fmt-rs-check with no arguments: want'
     broken recipe_problems '[ "$#" -eq 0 ] || rustfmt --check' 'rustfmt --check' 'fmt-rs-check with no Rust files ran rustfmt'
+    broken recipe_problems '-- -D warnings' '-- -D warnings || true' 'lint-rs passes when its tool fails'
+    broken recipe_problems '    cargo deny --locked' '    -cargo deny --locked' 'deny-rs passes when its tool fails'
+    broken recipe_problems 'rustfmt --check -- "$@"' 'rustfmt --check -- "$@" || true' 'fmt-rs-check passes when its tool fails'
+    broken recipe_problems '|| rustfmt -- "$@"' '|| rustfmt -- "$@" || true' 'fmt-rs passes when its tool fails'
+    broken recipe_problems 'cargo test --workspace --locked "$@"' 'cargo test --workspace --locked "$@" || true' 'test passes when its tool fails'
     broken recipe_problems ' -- -D warnings' '' 'lint-rs: want'
     broken recipe_problems 'cargo deny --locked check' 'cargo deny check' 'deny-rs: want'
     broken recipe_problems 'cargo test --workspace --locked "$@"' 'cargo test "$@"' 'tests/run.sh: want'

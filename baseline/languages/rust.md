@@ -466,4 +466,5 @@ access) is not listed.
 | cargo-deny pin     | `lib/features/rust-dev.sh`                    | `justfile`                         | that script is part of containers' image build |
 | `deny.toml` advisory ignores, license exception, duplicate skips, git source | filled in | empty lists | each entry is specific to containers' dependencies |
 | `deny.toml` `db-path`, `db-urls` | set                             | omitted                            | cargo-deny's defaults fetch the same database |
+| `.cargo/config.toml` | caps test threads at 4 and fetches git with the CLI | omitted                  | both suit containers' own build environment |
 | `Cargo.toml` members, `license`, `repository`, dependencies, `dist` profile | set | `crates/*`; the rest omitted | specific to containers' crates |
