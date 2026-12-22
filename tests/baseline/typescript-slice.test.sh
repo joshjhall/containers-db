@@ -94,6 +94,7 @@ config_problems() {
         command cat <<'EOT'
 package.json {"name":"example","version":"0.0.0","private":true,"type":"module","engines":["node"]}
 biome.json {"$schema":"./node_modules/@biomejs/biome/configuration_schema.json","vcs":{"enabled":true,"clientKind":"git","useIgnoreFile":true},"files":{"includes":["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"]},"formatter":{"indentStyle":"space","indentWidth":2,"lineWidth":100},"javascript":{"formatter":{"quoteStyle":"single"}}}
+dependabot.yml [{"package-ecosystem":"npm","directory":"/","schedule":{"interval":"weekly"},"groups":{"npm":{"patterns":["*"]}}}]
 tsconfig.json {"compilerOptions":{"target":"es2024","lib":["es2024"],"module":"nodenext","types":["node"],"strict":true,"verbatimModuleSyntax":true,"erasableSyntaxOnly":true,"allowImportingTsExtensions":true,"skipLibCheck":true,"noEmit":true},"include":["src","tests"]}
 .npmrc engine-strict=true
 .npmrc save-exact=true
@@ -108,6 +109,7 @@ EOT
     got="$(
         json_block package.json "$1" | yq -p json -o yaml 'del(.devDependencies) | .engines |= keys | "package.json " + (. | to_json(0))' 2>&1
         json_block biome.json "$1" | yq -p json -o yaml '"biome.json " + (. | to_json(0))' 2>&1
+        fence_after_label .github/dependabot.yml "$1" | yq -r '"dependabot.yml " + (. | to_json(0))' 2>&1
         json_block tsconfig.json "$1" | yq -p json -o yaml '"tsconfig.json " + (. | to_json(0))' 2>&1
         rc_settings "$WORKDIR/npmrc" | command sed 's/^/.npmrc /'
         rc_settings "$WORKDIR/gitignore" | command sed 's/^/.gitignore /'
@@ -345,6 +347,7 @@ test_fixture_config() {
     have_tools || return 0
     broken config_problems 'ts,tsx,mts,cts}"]' 'ts,tsx,mts,cts,json}"]' 'config: -biome.json'
     broken config_problems '"useIgnoreFile": true' '"useIgnoreFile": false' 'config: -biome.json'
+    broken config_problems 'package-ecosystem: npm' 'package-ecosystem: pip' 'config: -dependabot.yml'
     broken config_problems '"strict": true' '"strict": false' 'config: -tsconfig.json'
     broken config_problems '"include": ["src", "tests"]' '"include": ["src"]' 'config: -tsconfig.json'
     broken config_problems '  "private": true,' $'  // a comment\n  "private": true,' 'config: -package.json'
@@ -378,6 +381,9 @@ test_fixture_ci() {
     broken ci_problems '    - run: just test' $'    - run: just test\n      continue-on-error: true' 'GitHub: +ts-test'
     broken ci_problems 'node-version-file: .node-version' 'node-version: 26' 'GitHub: +ts-lint'
     broken ci_problems 'actions/checkout@<40-char-sha>' 'actions/checkout@main' 'GitHub: +ts-lint {"uses":"actions/checkout@main"}'
+    broken ci_problems 'runs-on: ubuntu-24.04' 'runs-on: ubuntu-latest' 'GitHub: +ts-lint on ubuntu-latest'
+    broken ci_problems $'ts-lint:\n  runs-on' $'x: [\nts-lint:\n  runs-on' 'GitHub jobs could not be read'
+    broken ci_problems $'ts-lint:\n  stage' $'x: [\nts-lint:\n  stage' 'GitLab jobs could not be read'
     broken ci_problems $'ts-security:\n' $'ts-security:\n  if: false\n' 'ts-security has an unexpected key: if'
     broken ci_problems $'    - just lint-types\n' '' 'GitLab: -ts-lint'
     broken ci_problems '  stage: security' $'  stage: security\n  allow_failure: true' 'GitLab: +ts-security'

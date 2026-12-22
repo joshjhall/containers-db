@@ -28,8 +28,8 @@ here under `## Hook entries`.
 - **Why npm.** It comes with the pinned Node, so it needs no pin of its own.
 - **npm tools are pinned by `package.json` and `package-lock.json`,** not by the
   catalog. The lockfile holds a hash of every package, and `npm ci` checks it.
-  Write exact versions, never `^` or `~`. Dependabot's and Renovate's npm
-  support updates both files together.
+  Write exact versions, never `^` or `~`. Dependabot, or Renovate on GitLab,
+  updates both files together.
 - **Nothing is skip-guarded.** Node is the build toolchain (`core.md` § 1), and
   `npm ci` installs everything else. The recipes call
   `node_modules/.bin/<tool>`, so they never pick up a global copy, and they fail
@@ -151,6 +151,24 @@ node_modules/
 coverage/
 dist/
 ```
+
+`.github/dependabot.yml` — required on GitHub: this entry, added to core's
+`updates:` list (`core.md` § 8). Dependabot updates only what the file lists, so
+without it the npm pins go stale.
+
+```yaml
+- package-ecosystem: npm
+  directory: /
+  schedule:
+    interval: weekly
+  groups:
+    npm:
+      patterns:
+        - "*"
+```
+
+On GitLab, core's `renovate.json` needs no addition: Renovate finds
+`package.json` by itself.
 
 `tests/run.sh` — required: the single entry point (`core.md` § 6).
 
