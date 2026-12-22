@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use containers_common::version::{Constraint, VersionStyle};
+use containers_common::version::{Constraint, Version, VersionError, VersionStyle};
 
 use super::{Diagnostic, VersionRequires};
 use crate::catalog::Catalog;
@@ -83,24 +83,35 @@ enum Conflict {
     Unparseable,
 }
 
-/// Intersects every pin and range `doc` places on `target`. `Ok(None)` when
-/// it places none.
+type Parse = fn(&str, VersionStyle) -> Result<Constraint, VersionError>;
+
+/// The constraint a pin amounts to. Goes through `Version::parse`, as rule 4
+/// does: an opaque literal such as `3.1~rc1` is no valid expression.
+fn exact(pin: &str, style: VersionStyle) -> Result<Constraint, VersionError> {
+    match Version::parse(pin, style)? {
+        Version::Semver(v) => Constraint::parse(&format!("={v}"), style),
+        Version::Calver(parts) => Ok(Constraint::CalverExact(parts)),
+        Version::Opaque(text) => Ok(Constraint::OpaqueExact(text)),
+    }
+}
+
+/// Intersects every pin and range `doc` places on `target`, whatever their
+/// `platforms`. `Ok(None)` when it places none.
 fn demand(
     doc: &VersionRequires,
     target: &str,
     style: VersionStyle,
 ) -> Result<Option<Demand>, Conflict> {
-    let edges: Vec<(usize, &str)> = doc
+    let edges: Vec<(usize, &str, Parse)> = doc
         .requires
         .iter()
         .enumerate()
         .filter(|(_, dep)| dep.tool == target)
-        // A pin is a bare literal, which parses as an exact match.
         .flat_map(|(idx, dep)| {
-            [&dep.version, &dep.version_constraint]
-                .into_iter()
-                .flatten()
-                .map(move |text| (idx, text.as_str()))
+            let pin = dep.version.as_deref().map(|v| (idx, v, exact as Parse));
+            let range = dep.version_constraint.as_deref();
+            pin.into_iter()
+                .chain(range.map(|c| (idx, c, Constraint::parse as Parse)))
         })
         .collect();
     if edges.is_empty() {
@@ -108,13 +119,13 @@ fn demand(
     }
     let summary = edges
         .iter()
-        .map(|(idx, c)| format!("{}:/requires/{idx} ({c})", doc.origin))
+        .map(|(idx, c, _)| format!("{}:/requires/{idx} ({c})", doc.origin))
         .collect::<Vec<_>>()
         .join("; ");
 
     let mut constraint = Constraint::Any;
-    for (_, text) in edges {
-        let parsed = Constraint::parse(text, style).map_err(|_| Conflict::Unparseable)?;
+    for (_, text, parse) in edges {
+        let parsed = parse(text, style).map_err(|_| Conflict::Unparseable)?;
         constraint = match constraint.intersect(&parsed) {
             Ok(next) => next,
             Err(_) => return Err(Conflict::Disjoint(summary)),

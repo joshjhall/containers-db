@@ -155,6 +155,48 @@ fn a_pin_counts_as_an_exact_range() {
     assert_eq!(diagnostics(docs), [""; 0]);
 }
 
+/// Rule 4 accepts any opaque literal, so rule 6 must too. If it gave up on
+/// one that is no valid expression, the conflict would go unreported.
+#[test]
+fn an_opaque_pin_is_taken_literally() {
+    let (tmp, _) = repo(&[
+        ("cli_a", "1.0.0", &["pin 3.1~rc1"]),
+        ("cli_c", "1.0.0", &["pin 3.1"]),
+    ]);
+    let index = json!({
+        "schemaVersion": 1, "id": "cli_b", "kind": "cli", "version_style": "opaque"
+    });
+    fs::write(tmp.path().join("tools/cli_b/index.json"), index.to_string()).unwrap();
+    assert_eq!(
+        diagnostics_in(&tmp),
+        [
+            "[catalog-wide]: requires[] intersection on `cli_b` is unsatisfiable — \
+          tools/cli_a/versions/1.0.0.json:/requires/0 (3.1~rc1); \
+          tools/cli_c/versions/1.0.0.json:/requires/0 (3.1)"
+        ]
+    );
+}
+
+/// No host sees both edges, but the version picker applies each everywhere.
+#[test]
+fn platform_narrowed_edges_still_intersect() {
+    let (tmp, files) = repo(&[("cli_a", "1.0.0", &[])]);
+    let doc = json!({
+        "requires": [
+            { "tool": "cli_b", "version": "1.0.0", "platforms": ["debian"] },
+            { "tool": "cli_b", "version": "2.0.0", "platforms": ["alpine"] }
+        ],
+        "install_methods": []
+    });
+    fs::write(&files[0], doc.to_string()).unwrap();
+    let found = diagnostics_in(&tmp);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("intersection on `cli_b` is unsatisfiable"),
+        "{found:?}"
+    );
+}
+
 /// Rule 4 reports the bad edge. Rule 6 cannot judge the target without it, so
 /// it stays quiet even though the other two edges conflict.
 #[test]

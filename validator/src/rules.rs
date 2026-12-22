@@ -21,7 +21,9 @@
 //!      all edges in one file, plus some choice of one version per
 //!      consuming tool. Versions of one tool are alternatives, so two of
 //!      them may ask for disjoint ranges; two tools may not, unless
-//!      another version of either resolves it.
+//!      another version of either resolves it. `platforms` is ignored:
+//!      an edge narrowed to one platform counts on all of them, as it
+//!      does for the version picker.
 //!   7. Every `verification.gpg_keyring` names a regular file that
 //!      canonicalizes to somewhere under `keyrings/`. The schema pattern
 //!      only checks the path's shape; this catches a typo (a missing
