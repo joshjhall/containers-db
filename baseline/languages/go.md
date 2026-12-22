@@ -450,9 +450,14 @@ GitLab CI — add this hidden job, `extends: .go-cache` to each Go job, and
   nothing outside it. Keep the leading dot: `./...` skips such a directory, but
   could otherwise lint and test downloaded modules.
 - **`go test` can reuse a passing result from the cache.** It reruns a test when
-  the code changes, or a file or environment variable the test read. It cannot see
-  a change outside those, such as in a network service: run such tests with
-  `-count=1`.
+  the code changes, or a file in the module or an environment variable that the
+  test read. It does not notice a change anywhere else, such as in a file outside
+  the module or a network service: run such tests with `-count=1`.
+- **Go trusts what the cache restores.** It checks a module against the checksum
+  database when it downloads it, not when a build reuses it, and does not check
+  compiled packages. Whoever can write the cache can therefore change the tools.
+  Keep GitLab's separate caches for protected branches on, and leave the cache
+  out of `go-security` if not everyone who can push is trusted.
 
 ## Test framework & runner
 

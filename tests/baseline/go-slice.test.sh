@@ -292,6 +292,8 @@ EOF
         "$(STUB_LINT_VERSION="v$lint" recipe_run "$dir" lint-go)"
     same "lint-go with another golangci-lint" "just lint-go failed" \
         "$(STUB_LINT_VERSION="${lint}0" recipe_run "$dir" lint-go)"
+    command grep -qF "run 'just install-golangci-lint'" "$dir/stderr" ||
+        command printf 'lint-go does not name the recipe that installs the pin\n'
     same audit-go "$go govulncheck[./...]" "$(recipe_run "$dir" audit-go)"
     # Each install recipe installs only its own tool. Without TOOLS_BIN the tools
     # go to core's default directory.
@@ -488,6 +490,7 @@ test_fixture_recipes() {
     done
     broken recipe_problems '"${have#v}" !=' '"$have" !=' 'lint-go with a v before the version: want'
     broken recipe_problems $'        exit 1\n    fi\n    golangci-lint' $'    fi\n    golangci-lint' 'lint-go with another golangci-lint: want'
+    broken recipe_problems "run 'just install-golangci-lint'" "run 'just install-go-tools'" 'lint-go does not name the recipe'
     broken recipe_problems 'golangci-lint run ./...' 'golangci-lint run ./... || true' 'lint-go passes when its tool fails'
     broken recipe_problems '    govulncheck ./...' '    -govulncheck ./...' 'audit-go passes when its tool fails'
     broken recipe_problems 'golangci-lint@v{{ golangci_lint_version }}' 'golangci-lint@latest' 'install-golangci-lint: want'
