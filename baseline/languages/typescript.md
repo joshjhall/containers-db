@@ -167,8 +167,13 @@ without it the npm pins go stale.
         - "*"
 ```
 
+The entry does not update `.node-version`, and Dependabot has no ecosystem that
+does. On GitHub, bump it by hand, at least for every Node security release:
+`npm audit` does not report Node's own advisories.
+
 On GitLab, core's `renovate.json` needs no addition: Renovate finds
-`package.json` by itself.
+`package.json`, `.node-version` and the image tags in `.gitlab-ci.yml` by itself.
+It normally updates the last two in one merge request.
 
 `tests/run.sh` — required: the single entry point (`core.md` § 6).
 
@@ -358,9 +363,11 @@ ts-security:
   `git`, `curl`, `ca-certificates`, `unzip` and `xz-utils` before it runs
   `bin/install-tools.sh`: the `-slim` image has none of them. The rendered
   `.gitlab-ci.yml` does this with `apt-get`, so do not use `-alpine`.
-- The image tag is a second copy of the Node pin. Bump it with `.node-version`;
-  `tests/baseline/typescript-slice.test.sh` fails when this slice's copies
-  disagree.
+- The image tag is a second copy of the Node pin. Bump it with `.node-version`.
+  Nothing in your repo compares the two, so check that they match in every
+  change to either, Renovate's included. containers-db's
+  `tests/baseline/typescript-slice.test.sh` compares only the copies in this
+  document.
 - `npm audit` reads the lockfile, so `ts-security` does not install packages.
 - An advisory can appear without any change to the repo, and none of these jobs
   runs on a schedule. To catch one early, also run `ts-security` from a
