@@ -305,6 +305,9 @@ path the mapping does not cover (`test-tiers.md` § The selector contract). A
 deleted script must not narrow to the tests that load it: a script that imported
 it breaks too, and no text match finds that script's tests. The rendered
 `tests/run.sh` has no selector and runs the full suite, which is always allowed.
+A repo that adds one must also make `tests/run.sh` pass the selected files
+**instead of** `tests/`, keeping `tests/` for a full run: pytest given both still
+runs everything.
 
 **Legacy exception — librarian itself.** The reference repo has no pytest: its
 Python is the `patterns.py` pre-scan ports, tested through the bash harness and

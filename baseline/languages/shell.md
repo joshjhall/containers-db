@@ -145,7 +145,9 @@ cross-cutting and select the full suite, as do a deleted path and any path no
 suite names (`test-tiers.md` § The selector contract). The reference is
 librarian's `tests/lib/narrow.sh`, except for how it treats deleted paths
 (`test-tiers.md` § Reference implementation). The rendered `tests/run.sh` has no
-selector and runs the full suite, which is always allowed.
+selector and runs the full suite, which is always allowed. A repo that adds one
+must also make `tests/run.sh` pass the selected files to bats **instead of**
+`tests/`.
 
 **Legacy exception — librarian itself.** The reference repo predates this
 decision and keeps its home-grown harness, `tests/lib/harness.sh`, dispatched

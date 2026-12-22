@@ -58,8 +58,11 @@ The selector is where repos get tiering wrong, so its guarantees are fixed:
   `platform/labels.yml` leaves it out, because without a selector nothing reads
   it.
 - **A patch-identical rebase may skip, and records it.** When every pushed
-  commit's `git patch-id --stable` matches a commit already tested, pre-push may
-  skip the tests; it prints the skip, and still runs the lints.
+  commit's `git patch-id --verbatim` (git 2.39+) matches a commit already tested,
+  pre-push may skip the tests; it prints the skip, and still runs the lints. Do
+  not use `--stable`: it ignores whitespace, so an indentation-only change to
+  Python or YAML would count as already tested. A commit with no patch ID, such as
+  a merge, never qualifies.
 - **A red default branch blocks merges.** Once the MR gate runs a subset, the
   post-merge full run is the coverage guarantee — so a red default branch must
   block further merges until it is green again, or a defect the subset missed
