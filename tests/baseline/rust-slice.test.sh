@@ -296,12 +296,12 @@ recipe_problems() {
         got="$(recipe_run "$dir" "$recipe")"
         [ -z "$got" ] || command printf '%s with no Rust files ran rustfmt: %s\n' "$recipe" "$got"
         command mkdir -p "$dir/repo/src"
-        command touch "$dir/repo/a b.rs" "$dir/repo/src/lib.rs" "$dir/repo/untracked.rs" "$dir/repo/é.rs" "$dir/repo/gone.rs"
+        command touch "$dir/repo/a b.rs" "$dir/repo/src/lib.rs" "$dir/repo/untracked.rs" "$dir/repo/é.rs" "$dir/repo/q\"x.rs" "$dir/repo/gone.rs"
         command ln -sf nowhere "$dir/repo/link.rs"
-        repo_git "$dir" add "a b.rs" src/lib.rs é.rs gone.rs link.rs
+        repo_git "$dir" add "a b.rs" src/lib.rs é.rs 'q"x.rs' gone.rs link.rs
         # Deleted but not staged: git still lists it.
         command rm "$dir/repo/gone.rs"
-        same "$recipe with no arguments" "rustfmt${flag}[--][a b.rs][link.rs][src/lib.rs][é.rs]" "$(recipe_run "$dir" "$recipe")"
+        same "$recipe with no arguments" "rustfmt${flag}[--][a b.rs][link.rs][q\"x.rs][src/lib.rs][é.rs]" "$(recipe_run "$dir" "$recipe")"
     done
     same "fmt-rs with one file" "rustfmt[--][a b.rs]" "$(recipe_run "$dir" fmt-rs "a b.rs")"
     same lint-rs "cargo[clippy][--workspace][--all-targets][--locked][--][-D][warnings]" "$(recipe_run "$dir" lint-rs)"
@@ -518,7 +518,8 @@ test_fixture_recipes() {
     local at flag indent
     for at in 'fmt-rs|        ' $'fmt-rs-check|\n    '; do
         broken recipe_problems "${at#*|}git ls-files -z '*.rs' >\"\$list\"" "${at#*|}git ls-files -z '*.rs' >\"\$list\" || true" "${at%%|*} passes when git fails"
-        # Newline-separated on both sides, so every file is read but git quotes é.
+        # Newline-separated on both sides, so every file is read but git quotes
+        # é and q"x.
         flag="" indent="        "
         [ "${at%%|*}" = fmt-rs ] || flag="[--check]" indent="    "
         broken recipe_problems "${at#*|}git ls-files -z '*.rs' >\"\$list\""$'\n'"${indent}while IFS= read -r -d ''" \
