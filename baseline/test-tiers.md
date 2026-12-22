@@ -128,10 +128,13 @@ numbers in this section are librarian's, read at commit `c338ff3`):
 - **Fail-open paths** — `tests/lib/`, `tests/shards/`, `bin/`, `.github/`, the
   runner and the hook config, and any unmapped path, fall back to the full suite.
 - **Deleted paths fall short of the contract.** `narrow.sh` treats a deleted
-  path as an ordinary one. If no gate names it, it is unmapped and the full suite
-  runs; if a gate's text still names it, only that gate is selected, where the
-  contract requires the full suite. joshjhall/librarian#1296 pinned both
-  behaviors with tests; it did not change them. Do not copy this part.
+  path as an ordinary one. If no gate names it, it is unmapped and the full
+  suite runs; if a gate's text still names it, only that gate is selected, where
+  the contract requires the full suite. joshjhall/librarian#1296 pinned both
+  behaviors with tests; it did not change them. Do not copy this part, nor its
+  treatment of a path matched only by its directory: `narrow.sh` counts that as
+  mapped, so a script with no test of its own can run only unrelated suites. The
+  shell slice selects the full suite there.
 - **Visible narrowing** — `[NARROWED]` per skipped stage and a closing
   `NARROWED RUN … NOT a full pass` banner; `LIBRARIAN_PREPUSH_FULL=1` forces
   everything.

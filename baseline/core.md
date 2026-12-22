@@ -502,6 +502,7 @@ so an audit run against it starts from a known answer rather than a false green:
 - **CI is not split into lint/test/security stages** — every gate runs inside
   `tests/run-all.sh`, sharded as a matrix, behind a single merge gate.
 - **No trailing-whitespace, EOF-newline, or large-file hook.**
-- **The test selector misses one fallback.** A deleted path that a gate still
-  names selects only that gate, not the full suite (`test-tiers.md` § Reference
+- **The test selector misses two fallbacks.** A deleted path that a gate still
+  names selects only that gate, and a path matched only by its directory counts
+  as mapped; both should select the full suite (`test-tiers.md` § Reference
   implementation). The optional patch-identical rebase skip is not implemented.
