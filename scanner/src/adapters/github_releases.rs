@@ -23,7 +23,7 @@ use crate::adapter::{Adapter, AdapterResult, NewestBy, ToolIndex, UpstreamVersio
 use crate::adapters::rust::{
     GhAdvisory, GhRelease, GhRepo, is_strict_semver, parse_github_url, strip_v,
 };
-use crate::adapters::{DEFAULT_REQUEST_TIMEOUT, TlsRoots, github_get, http_client};
+use crate::adapters::{DEFAULT_REQUEST_TIMEOUT, StatusError, TlsRoots, github_get, http_client};
 use crate::pin::{Downloader, MethodPins, Refused, Tier2Method, is_sha256};
 
 const DEFAULT_API_BASE: &str = "https://api.github.com";
@@ -205,7 +205,16 @@ impl GithubReleasesAdapter {
             Some((tag, asset)) => {
                 let release: Release = self
                     .api(&format!("/repos/{owner}/{repo}/releases/tags/{tag}"))
-                    .await?;
+                    .await
+                    .map_err(|e| match e.downcast_ref::<StatusError>() {
+                        // The release exists (it was listed) but not under the
+                        // tag this tool's URLs use, say without the `v`.
+                        // Retrying can't help, so don't block other versions.
+                        Some(s) if s.status == reqwest::StatusCode::NOT_FOUND => {
+                            Refused(format!("GitHub has no release tagged {tag}")).into()
+                        }
+                        _ => e,
+                    })?;
                 let release_url = format!(
                     "{}/{owner}/{repo}/releases/download/{tag}",
                     self.download_base

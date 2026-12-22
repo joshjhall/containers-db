@@ -13,6 +13,7 @@ use super::plan::{
     check_rerender,
 };
 use crate::adapter::{ToolIndex, UpstreamVersion};
+use crate::adapters::TlsRoots;
 use crate::pin::{self, MethodPins, Pins};
 use crate::pr::{Delivery, PrRequest};
 use crate::{Outcome, RunArgs, generate, outcome, pr, validate, which_ajv};
@@ -290,7 +291,12 @@ pub(crate) fn deliver_plan(
     plan: &Plan,
     deliver: impl FnOnce(&PrRequest) -> Result<Delivery>,
 ) -> Result<Outcome> {
-    deliver_plan_with(repo_root, plan, pin::blocking_hasher(), deliver)
+    deliver_plan_with(
+        repo_root,
+        plan,
+        pin::blocking_hasher(TlsRoots::System),
+        deliver,
+    )
 }
 
 /// [`deliver_plan`] with the artifact download injected: `hash_of` returns

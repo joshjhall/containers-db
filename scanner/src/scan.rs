@@ -341,6 +341,10 @@ mod tests {
     }
 
     fn tier2_catalog() -> tempfile::TempDir {
+        tier2_catalog_with("sha256")
+    }
+
+    fn tier2_catalog_with(algorithm: &str) -> tempfile::TempDir {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("tools/demo");
         std::fs::create_dir_all(dir.join("versions")).unwrap();
@@ -353,7 +357,7 @@ mod tests {
             "install_methods": [{
                 "name": "x", "platform": { "arch": ["amd64"] },
                 "source_url_template": "https://x/1.0.0",
-                "verification": { "tier": 2, "algorithm": "sha256", "pinned_checksum": "00" },
+                "verification": { "tier": 2, "algorithm": algorithm, "pinned_checksum": "00" },
             }],
         });
         std::fs::write(dir.join("index.json"), index.to_string()).unwrap();
@@ -429,5 +433,25 @@ mod tests {
         };
         let now = at(2026, 6, 1);
         assert!(!scan_and_apply(tmp.path(), "demo", Arc::new(stub), Mode::DryRun, now).await);
+    }
+
+    #[tokio::test]
+    async fn an_unpinnable_template_is_reported_as_a_refusal() {
+        let tmp = tier2_catalog_with("sha512");
+        let stub = Stub {
+            releases: vec!["1.1.0"],
+            refuse: vec![],
+            broken: None,
+        };
+        let (scanned, refused) = scan_one(tmp.path(), "demo", Arc::new(stub), at(2026, 6, 1))
+            .await
+            .unwrap();
+        assert!(matches!(scanned, Scanned::NoChange));
+        assert_eq!(
+            refused.as_deref(),
+            Some(
+                "refused 1 version(s):\ndemo 1.1.0: x: cannot pin algorithm \"sha512\", only sha256"
+            )
+        );
     }
 }

@@ -282,6 +282,26 @@ async fn a_failed_download_is_not_a_refusal() {
     assert!(format!("{err:#}").contains("404"), "{err:#}");
 }
 
+/// Permanent, unlike an outage, so it must not block the other versions.
+#[tokio::test]
+async fn refuses_a_release_missing_under_the_expected_tag() {
+    let server = MockServer::start().await;
+    let err = refusal(pin(&server, Evidence::GithubDigest).await);
+    assert_eq!(err, "demo 1.1.0 amd64: GitHub has no release tagged v1.1.0");
+}
+
+#[tokio::test]
+async fn an_api_outage_while_vetting_is_not_a_refusal() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    let err = pin(&server, Evidence::GithubDigest).await.unwrap_err();
+    assert!(!err.is::<Refused>(), "{err:#}");
+    assert!(format!("{err:#}").contains("503"), "{err:#}");
+}
+
 #[tokio::test]
 async fn a_source_archive_is_hashed_only_for_a_hash_only_tool() {
     let server = MockServer::start().await;

@@ -48,6 +48,16 @@ fn assert_system_roots_clients_build() {
 
     adapters::http_client(DEFAULT_REQUEST_TIMEOUT, TlsRoots::System).unwrap();
 
+    // Artifact downloads refuse plain HTTP before connecting anywhere.
+    let downloads = adapters::download_client(TlsRoots::System).unwrap();
+    let err = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async { downloads.get("http://127.0.0.1:1/x").send().await })
+        .unwrap_err();
+    assert!(err.is_builder() && !err.is_connect(), "{err:?}");
+
     // `scanner due` silently skips any tool missing from this map, so an
     // accidentally dropped registration would only show up as a tool
     // that quietly stops getting new versions.

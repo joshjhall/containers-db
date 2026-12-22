@@ -77,7 +77,13 @@ fn build_client(builder: reqwest::ClientBuilder) -> anyhow::Result<reqwest::Clie
 /// timeout, a timeout sized for a download, and no gzip decoding, so what is
 /// hashed is exactly what was served.
 pub(crate) fn download_client(roots: TlsRoots) -> anyhow::Result<reqwest::Client> {
-    build_client(client_builder(DOWNLOAD_TIMEOUT, roots).no_gzip())
+    let builder = client_builder(DOWNLOAD_TIMEOUT, roots).no_gzip();
+    build_client(match roots {
+        // Redirects included: these bytes become a pin.
+        TlsRoots::System => builder.https_only(true),
+        // Test servers speak plain HTTP.
+        TlsRoots::None => builder,
+    })
 }
 
 /// Which certificate roots an [`http_client`] trusts.
@@ -152,7 +158,20 @@ pub(crate) async fn status_error(url: &str, mut response: reqwest::Response) -> 
         Err(e) if e.is_timeout() => format!("<body unreadable: timed out: {e}>"),
         Err(e) => format!("<body unreadable: {e}>"),
     };
-    anyhow::anyhow!("GET {url} returned {status}: {body}")
+    StatusError {
+        status,
+        message: format!("GET {url} returned {status}: {body}"),
+    }
+    .into()
+}
+
+/// What [`status_error`] returns, so a caller can tell a 404 from an outage
+/// with `downcast_ref` instead of reading the message.
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+pub(crate) struct StatusError {
+    pub(crate) status: reqwest::StatusCode,
+    message: String,
 }
 
 /// Longest upstream error body embedded in a [`status_error`] message, in

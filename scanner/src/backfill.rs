@@ -528,4 +528,78 @@ mod tests {
     fn parse_floor_accepts_a_dotted_numeric_version() {
         assert_eq!(parse_floor("1.82.0").unwrap(), vec![1, 82, 0]);
     }
+
+    /// Pins every method, or refuses every version.
+    struct PinningAdapter {
+        refuse: bool,
+    }
+
+    #[async_trait]
+    impl Adapter for PinningAdapter {
+        async fn fetch(&self, index: &ToolIndex) -> anyhow::Result<AdapterResult> {
+            let upstream = vec![up("1.82.0", 2024, 10, 17, "stable")];
+            StubAdapter(upstream).fetch(index).await
+        }
+        async fn pin(
+            &self,
+            _: &ToolIndex,
+            version: &str,
+            methods: &[pin::Tier2Method],
+        ) -> anyhow::Result<pin::MethodPins> {
+            if self.refuse {
+                return Err(pin::Refused(format!("demo {version}: hash mismatch")).into());
+            }
+            let pin = |m: &pin::Tier2Method| (m.name.clone(), "a".repeat(64));
+            Ok(methods.iter().map(pin).collect())
+        }
+    }
+
+    const TIER2_TEMPLATE: &str = r#"{
+        "schemaVersion": 1, "version": "1.93.0",
+        "install_methods": [
+            { "name": "x", "platform": { "arch": ["amd64"] },
+              "source_url_template": "https://x/1.93.0",
+              "verification": { "tier": 2, "algorithm": "sha256", "pinned_checksum": "00" } }
+        ]
+    }"#;
+
+    async fn backfill_tier2(adapter: impl Adapter + 'static) -> anyhow::Result<Scanned> {
+        let tmp = fixture(&["1.93.0"], &[("1.93.0", TIER2_TEMPLATE)]);
+        let now = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+        backfill_one(tmp.path(), "demo", "1.82.0", Arc::new(adapter), now).await
+    }
+
+    #[tokio::test]
+    async fn a_backfill_pins_tier2_artifacts() {
+        let scanned = backfill_tier2(PinningAdapter { refuse: false }).await;
+        let Scanned::Plan(plan) = scanned.unwrap() else {
+            panic!("expected a plan");
+        };
+        assert_eq!(plan.pins["1.82.0"]["x"], "a".repeat(64));
+        let file: serde_json::Value = serde_json::from_str(&plan.files[0].contents).unwrap();
+        let method = &file["install_methods"][0];
+        assert_eq!(method["source_url_template"], "https://x/1.82.0");
+        assert_eq!(method["verification"]["pinned_checksum"], "a".repeat(64));
+    }
+
+    #[tokio::test]
+    async fn a_backfill_fails_outright_on_a_refused_version() {
+        let err = backfill_tier2(PinningAdapter { refuse: true })
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "refused 1 version(s):\ndemo 1.82.0: hash mismatch"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_adapter_that_cannot_vet_fails_on_a_tier2_tool() {
+        let upstream = vec![up("1.82.0", 2024, 10, 17, "stable")];
+        let err = backfill_tier2(StubAdapter(upstream)).await.unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "tool `demo` has Tier 2 install methods but its adapter cannot vet checksums for 1.82.0"
+        );
+    }
 }

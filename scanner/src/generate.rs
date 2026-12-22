@@ -18,6 +18,7 @@
 //! there is none.
 
 use chrono::{DateTime, SecondsFormat, Utc};
+use containers_common::version::{Version, VersionStyle};
 use serde_json::{Value, json};
 
 use crate::activity::{ActivitySignals, Score};
@@ -140,7 +141,7 @@ pub fn update_index(
     }
     // A backfill adds versions older than every existing entry; a plain push
     // would list 1.82.0 after 1.99.0.
-    available.sort_by_cached_key(|e| version_key(e.get("version").and_then(Value::as_str)));
+    sort_by_version(available);
 
     if let Some(dv) = default_version {
         let listed = available
@@ -181,6 +182,21 @@ pub fn template_for(available: &[String], version: &str) -> Option<String> {
             (shared, key)
         })
         .cloned()
+}
+
+/// Sort `available[]` ascending. Semver order when every entry parses, so
+/// `0.1.0-alpha.33` lands before `0.1.0-beta.1` and `0.1.0`, which
+/// [`version_key`] can't tell; its order otherwise.
+fn sort_by_version(available: &mut [Value]) {
+    fn text(entry: &Value) -> Option<&str> {
+        entry.get("version").and_then(Value::as_str)
+    }
+    let semver = |e: &Value| Version::parse(text(e)?, VersionStyle::Semver).ok();
+    if available.iter().all(|e| semver(e).is_some()) {
+        available.sort_by_cached_key(semver);
+    } else {
+        available.sort_by_cached_key(|e| version_key(text(e)));
+    }
 }
 
 /// Sort key for a dotted numeric version: `1.9.0` < `1.10.0`. Non-numeric
@@ -666,5 +682,25 @@ mod tests {
             assert!(err.to_string().contains(want), "want {want:?}, got {err}");
             assert_eq!(file, tier2_file());
         }
+    }
+
+    #[test]
+    fn sort_by_version_orders_prereleases_and_tolerates_odd_versions() {
+        let sorted = |versions: &[&str]| -> Vec<String> {
+            let mut v: Vec<Value> = versions.iter().map(|v| json!({ "version": v })).collect();
+            sort_by_version(&mut v);
+            v.iter()
+                .map(|e| e["version"].as_str().unwrap().into())
+                .collect()
+        };
+        assert_eq!(
+            sorted(&["0.1.0", "0.1.0-beta.1", "0.1.0-alpha.33", "0.1.0-alpha.9"]),
+            ["0.1.0-alpha.9", "0.1.0-alpha.33", "0.1.0-beta.1", "0.1.0"]
+        );
+        // One entry semver can't read: numeric order for the whole list.
+        assert_eq!(
+            sorted(&["1.10.0", "1.2.3.4", "1.9.0"]),
+            ["1.2.3.4", "1.9.0", "1.10.0"]
+        );
     }
 }

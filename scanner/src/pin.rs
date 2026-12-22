@@ -227,12 +227,15 @@ pub(crate) async fn vet(
 #[derive(Debug, Clone)]
 pub struct Downloader {
     client: reqwest::Client,
+    /// [`MAX_ARTIFACT_BYTES`], except in the test of that limit.
+    max_artifact_bytes: u64,
 }
 
 impl Downloader {
     pub(crate) fn new(roots: TlsRoots) -> anyhow::Result<Self> {
         Ok(Self {
             client: download_client(roots)?,
+            max_artifact_bytes: MAX_ARTIFACT_BYTES,
         })
     }
 
@@ -261,8 +264,9 @@ impl Downloader {
         {
             total += chunk.len() as u64;
             anyhow::ensure!(
-                total <= MAX_ARTIFACT_BYTES,
-                "GET {url}: artifact is over {MAX_ARTIFACT_BYTES} bytes"
+                total <= self.max_artifact_bytes,
+                "GET {url}: artifact is over {} bytes",
+                self.max_artifact_bytes
             );
             hasher.update(&chunk);
         }
@@ -295,11 +299,11 @@ impl Downloader {
 
 /// [`Downloader::sha256`] for synchronous delivery code. The client is built
 /// on first use, so delivering plans without Tier 2 pins needs none.
-pub(crate) fn blocking_hasher() -> impl FnMut(&str) -> anyhow::Result<String> {
+pub(crate) fn blocking_hasher(roots: TlsRoots) -> impl FnMut(&str) -> anyhow::Result<String> {
     let mut downloader = None;
     move |url| {
         if downloader.is_none() {
-            downloader = Some(Downloader::new(TlsRoots::System)?);
+            downloader = Some(Downloader::new(roots)?);
         }
         let downloader = downloader.as_ref().expect("set above");
         crate::github::block(downloader.sha256(url))?
@@ -387,5 +391,72 @@ mod tests {
         let text = vetted.rejection_text();
         assert!(text.chars().count() <= 8_000);
         assert!(text.ends_with("…(truncated)"));
+    }
+
+    use wiremock::matchers::any;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    async fn serve(response: ResponseTemplate) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(response)
+            .mount(&server)
+            .await;
+        server
+    }
+
+    fn sha256_of(bytes: &[u8]) -> String {
+        Sha256::digest(bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+
+    /// Delivery's real hasher, on the runtime flavor `main` uses.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn blocking_hasher_hashes_and_can_be_reused() {
+        let server = serve(ResponseTemplate::new(200).set_body_string("artifact")).await;
+        let mut hash_of = blocking_hasher(TlsRoots::None);
+        for _ in 0..2 {
+            assert_eq!(hash_of(&server.uri()).unwrap(), sha256_of(b"artifact"));
+        }
+    }
+
+    /// Otherwise bats, whose hash nothing checks, could be pinned to nothing.
+    #[tokio::test]
+    async fn an_empty_artifact_is_an_error_but_not_a_refusal() {
+        let server = serve(ResponseTemplate::new(200)).await;
+        let downloader = Downloader::new(TlsRoots::None).unwrap();
+        let err = downloader.sha256(&server.uri()).await.unwrap_err();
+        assert!(err.to_string().ends_with("empty artifact"), "{err}");
+        assert!(!err.is::<Refused>());
+    }
+
+    #[tokio::test]
+    async fn oversized_downloads_are_cut_off() {
+        let body = vec![b'a'; MAX_CHECKSUM_FILE_BYTES + 1];
+        let server = serve(ResponseTemplate::new(200).set_body_bytes(body)).await;
+        let mut downloader = Downloader::new(TlsRoots::None).unwrap();
+        let err = downloader.text(&server.uri()).await.unwrap_err();
+        assert!(err.to_string().contains("checksum file is over"), "{err}");
+        downloader.max_artifact_bytes = 10;
+        let err = downloader.sha256(&server.uri()).await.unwrap_err();
+        assert!(
+            err.to_string().contains("artifact is over 10 bytes"),
+            "{err}"
+        );
+    }
+
+    /// The pin must be of the bytes served. The body isn't valid gzip, so
+    /// decoding it would fail rather than hash.
+    #[tokio::test]
+    async fn a_gzip_encoded_response_is_hashed_as_served() {
+        let response = ResponseTemplate::new(200)
+            .insert_header("content-encoding", "gzip")
+            .set_body_bytes(b"raw bytes".as_slice());
+        let server = serve(response).await;
+        let downloader = Downloader::new(TlsRoots::None).unwrap();
+        let got = downloader.sha256(&server.uri()).await.unwrap();
+        assert_eq!(got, sha256_of(b"raw bytes"));
     }
 }
