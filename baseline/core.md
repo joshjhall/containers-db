@@ -481,7 +481,7 @@ What an audit tests, per repo:
 - [ ] each tool version has one source of truth and one accessor; no consumer hardcodes it
 - [ ] `README.md`, `CLAUDE.md` + `AGENTS.md`, and a "Lint and tests" section with exact commands
 - [ ] one test entry point, called by both pre-push and CI
-- [ ] if pre-push or the MR/PR gate runs a subset: every hook or job that does calls one selector with one mapping source, which falls back to the full suite on unmapped, deleted, or cross-cutting paths, and a label forces the full suite (`test-tiers.md`)
+- [ ] if pre-push or the MR/PR gate runs a subset: every hook or job that does calls one selector with one mapping source, which falls back to the full suite on unmapped, deleted, or cross-cutting paths; the full suite can be forced by a label where the MR/PR gate narrows and by an environment variable where pre-push narrows (`test-tiers.md`)
 - [ ] delete/keep/publish logic has tests
 
 ---
