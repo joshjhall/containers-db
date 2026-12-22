@@ -323,6 +323,7 @@ jobs:
           tests/baseline/typescript-slice.test.sh
           tests/baseline/whole-tree-recipes.test.sh
           tests/baseline/lib/slice-parsers.sh
+          tests/baseline/lib/slice-gate.sh
 
       - name: Slice contract conformance
         run: bash tests/baseline/validate-slices.sh

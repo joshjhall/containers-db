@@ -30,22 +30,14 @@ TOOLS_DIR="$REPO_ROOT/tools"
 source "$SCRIPT_DIR/lib/harness.sh"
 # shellcheck source=tests/baseline/lib/slice-parsers.sh
 source "$SCRIPT_DIR/lib/slice-parsers.sh"
+# shellcheck source=tests/baseline/lib/slice-gate.sh
+source "$SCRIPT_DIR/lib/slice-gate.sh"
 
 test_suite "Ruby slice self-consistency"
 
 WORKDIR="$(command mktemp -d)"
 trap 'command rm -rf "$WORKDIR"' EXIT
 "$REPO_ROOT/baseline/templates/render.sh" --slices shell --ci github --out "$WORKDIR/render" >/dev/null
-
-have_tools() {
-    local t
-    for t in yq just; do
-        command -v "$t" >/dev/null 2>&1 || {
-            skip_test "$t not installed"
-            return 1
-        }
-    done
-}
 
 # gem_pin <gem> <slice-file> — the exact version the Gemfile block gives <gem>.
 gem_pin() {
@@ -182,21 +174,6 @@ recipe_problems() {
         esac
     done
     [ -z "$(command ls -A "$dir/tmp")" ] || command printf 'a recipe leaves a temporary file\n'
-}
-
-# layering_problems <slice-file> — hook-just-gate.sh over the slice's hooks and
-# a rendered justfile with the slice's recipes added. Empty when it passes.
-layering_problems() {
-    local dir="$WORKDIR/layer" out
-    command mkdir -p "$dir"
-    section_yaml "Hook entries" 0 "$1" >"$dir/lefthook.yml"
-    {
-        command cat "$WORKDIR/render/justfile"
-        command printf '\n'
-        fence_after_label justfile "$1"
-    } >"$dir/justfile"
-    out="$("$SCRIPT_DIR/hook-just-gate.sh" "$dir/lefthook.yml" "$dir/justfile" 2>&1)" ||
-        command printf 'hook-just-gate.sh failed: %s\n' "$out"
 }
 
 CHECKS="pin config hook ci recipe layering"

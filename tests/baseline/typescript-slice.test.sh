@@ -31,22 +31,14 @@ SLICE="$REPO_ROOT/baseline/languages/typescript.md"
 source "$SCRIPT_DIR/lib/harness.sh"
 # shellcheck source=tests/baseline/lib/slice-parsers.sh
 source "$SCRIPT_DIR/lib/slice-parsers.sh"
+# shellcheck source=tests/baseline/lib/slice-gate.sh
+source "$SCRIPT_DIR/lib/slice-gate.sh"
 
 test_suite "TypeScript slice self-consistency"
 
 WORKDIR="$(command mktemp -d)"
 trap 'command rm -rf "$WORKDIR"' EXIT
 "$REPO_ROOT/baseline/templates/render.sh" --slices shell --ci github --out "$WORKDIR/render" >/dev/null
-
-have_tools() {
-    local t
-    for t in yq just; do
-        command -v "$t" >/dev/null 2>&1 || {
-            skip_test "$t not installed"
-            return 1
-        }
-    done
-}
 
 # json_block <label> <slice-file> — the labelled block. Only tsconfig.json may
 # hold comments, so only its comment lines are dropped: npm rejects them in
@@ -195,23 +187,6 @@ EOT
     differs GitLab "$want" "$got"
 }
 
-repo_git() { (cd "$1/repo" && shift && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git "$@"); }
-
-# recipe_run <dir> <recipe> [args] — prints the arguments the stubs were given,
-# after `just <recipe> failed` if it did. STUB_EXIT is the stubs' exit code;
-# STUB_PATH goes in front of PATH. BASH_ENV is unset because a startup file that
-# rebuilds PATH would hide the npm stub.
-recipe_run() {
-    local dir="$1"
-    shift
-    : >"$dir/log"
-    (cd "$dir/repo" && env -u BASH_ENV -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
-        TMPDIR="$dir/tmp" STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" \
-        PATH="${STUB_PATH:-}$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
-        command printf 'just %s failed' "$*"
-    command cat "$dir/log"
-}
-
 # recipe_problems <slice-file> — runs every recipe and tests/run.sh in a scratch
 # repo whose tools only record their arguments. The stubs in bin/ stand for
 # global copies: a recipe that calls one is logged as `global`.
@@ -278,21 +253,6 @@ EOT
     [ -z "$(command ls -A "$dir/tmp")" ] || command printf 'a recipe leaves a temporary file\n'
 }
 
-# layering_problems <slice-file> — hook-just-gate.sh over the slice's hooks and
-# a rendered justfile with the slice's recipes added. Empty when it passes.
-layering_problems() {
-    local dir="$WORKDIR/layer" out
-    command mkdir -p "$dir"
-    section_yaml "Hook entries" 0 "$1" >"$dir/lefthook.yml"
-    {
-        command cat "$WORKDIR/render/justfile"
-        command printf '\n'
-        fence_after_label justfile "$1"
-    } >"$dir/justfile"
-    out="$("$SCRIPT_DIR/hook-just-gate.sh" "$dir/lefthook.yml" "$dir/justfile" 2>&1)" ||
-        command printf 'hook-just-gate.sh failed: %s\n' "$out"
-}
-
 # --- The real slice ----------------------------------------------------------
 
 # clean <check> <message> — <check> reports nothing for the real slice.
@@ -310,23 +270,6 @@ test_slice_recipes() { clean recipe_problems "The recipes call the project's too
 test_slice_layering() { clean layering_problems "The hooks and recipes pass hook-just-gate.sh"; }
 
 # --- Fixtures: every check must fire -----------------------------------------
-
-# broken <check> <old> <new> <expected problem>
-# Replaces the first <old> in a scratch copy of the slice and asserts <check>
-# reports <expected problem>. A replacement that changes nothing is a test bug.
-broken() {
-    local text copy="$WORKDIR/broken.md"
-    text="$(command cat "$SLICE")"
-    case "$text" in
-        *"$2"*) ;;
-        *)
-            _fail "fixture target not found in typescript.md: $2"
-            return 0
-            ;;
-    esac
-    command printf '%s\n' "${text%%"$2"*}$3${text#*"$2"}" >"$copy"
-    assert_contains "$("$1" "$copy")" "$4" "$1 reports: $4"
-}
 
 test_fixture_pins() {
     have_tools || return 0
