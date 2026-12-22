@@ -79,7 +79,7 @@ commit-msg:
 - Re-runs the cheap whole-tree checks that pre-commit only saw a slice of
   (`just fmt-config-check`, `just fmt-toml-check`, `just lint-typos`).
 - `glob:` may narrow *when* the suite runs (e.g. only for pushes touching source
-  or tests), unless the repo has a test selector, which must see every push.
+  or tests), unless the hook calls a test selector, which must see every push.
   Narrowing *what* it runs is done only by the repo's single selector (§ 6 Test
   tiers), never by a hook-local list.
 
@@ -444,10 +444,10 @@ overwrites them, and a drift check never reports them.
 
 A repo may tier its tests: pre-push runs tests for the diff, the MR/PR gate runs
 tests for the affected units and their dependents, the default branch runs the
-full suite plus coverage after merge, and scheduled and release runs add the slow
-matrices. One selector, shared by the hook and CI, picks the subset and fails
-toward the full suite. Running the full suite at every tier also conforms. The
-tier table and the selector contract are in `test-tiers.md`.
+full suite plus coverage after merge, and scheduled and release runs add the
+slow matrices. One selector, shared by every hook and CI job that narrows, picks
+the subset and fails toward the full suite. Running the full suite at every tier
+also conforms. The tier table and the selector contract are in `test-tiers.md`.
 
 ---
 
@@ -481,7 +481,7 @@ What an audit tests, per repo:
 - [ ] each tool version has one source of truth and one accessor; no consumer hardcodes it
 - [ ] `README.md`, `CLAUDE.md` + `AGENTS.md`, and a "Lint and tests" section with exact commands
 - [ ] one test entry point, called by both pre-push and CI
-- [ ] if pre-push or the MR/PR gate runs a subset: one selector with one mapping source picks it in both, falls back to the full suite on unmapped, deleted, or cross-cutting paths, and a label forces the full suite (`test-tiers.md`)
+- [ ] if pre-push or the MR/PR gate runs a subset: every hook or job that does calls one selector with one mapping source, which falls back to the full suite on unmapped, deleted, or cross-cutting paths, and a label forces the full suite (`test-tiers.md`)
 - [ ] delete/keep/publish logic has tests
 
 ---

@@ -41,18 +41,24 @@ The selector is where repos get tiering wrong, so its guarantees are fixed:
 - **One mapping source, one script.** The path → selector mapping lives in
   **one** checked-in source — a map file, or a mapping *derived* from checked-in
   files (librarian derives it from its shard manifest and gate text) — read by
-  **one** script that both the pre-push hook and CI call. Two mappings drift.
+  **one** script that every hook and CI job that narrows calls. Two mappings
+  drift.
 - **Fails toward running more.** A path the mapping does not cover, a
   **deleted** path, or a **cross-cutting** path — dependency manifests,
   lockfiles, CI config, the hook config, shared test infrastructure — selects
   the **full suite**. So does an undecidable range (no merge-base, an empty or
   unreadable change list). Under-selection is silent; over-selection only costs
-  time.
-- **No filter in front of it.** Once a repo has a selector, the pre-push tests
-  hook and the CI test job call it for every change. A hook `glob:` or a CI path
-  filter that leaves out a path skips the selector for that path, so nothing
-  falls back to the full suite. Widen or remove the slice's `tests` glob when
-  adding one.
+  time. Build the change list with `git diff --no-renames --name-only`: with
+  rename detection on, a rename lists only the new path and hides the deleted
+  one.
+- **States what it can miss.** A mapping is an approximation. A slice names the
+  dependents its mapping cannot see and does not send to the full suite; the full
+  run after merge covers those.
+- **No filter in front of it.** A hook or CI job that narrows calls the selector
+  for every change; one that always runs the full suite does not need it. A hook
+  `glob:` or a CI path filter that leaves out a path skips the selector for that
+  path, so nothing falls back to the full suite. Widen or remove the slice's
+  `tests` glob when adding one.
 - **Prints its selection and the reason.** Every run names what it selected,
   what it narrowed out, and — on a full-suite fallback — which path or condition
   forced it. A narrowed run says it is narrowed, so it is never read as a full
@@ -96,7 +102,7 @@ without one. The shapes:
   A plain `test(/^parser::/) + rdeps(mycrate)` narrows nothing, because
   `rdeps(mycrate)` includes `mycrate` itself.
 - **Python** — pytest node selection: in a package, map `src/<pkg>/…` to
-  `tests/<pkg>/`; in a flat scripts repo, select the tests whose text loads the
+  `tests/<pkg>/`; in a flat scripts repo, select the tests whose text names the
   changed script. A script or package that another one imports selects the full
   suite. Pass the result to the single entry point. A change to `conftest.py`,
   `pyproject.toml`, or the lockfile is cross-cutting.
