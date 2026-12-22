@@ -282,6 +282,9 @@ recipe_problems() {
     command printf '#!/bin/sh\n{ [ . -ef "$STUB_ROOT" ] || printf "outside the repo root: "; printf %%s "${0##*/}"; for a; do printf "[%%s]" "$a"; done; } >>"$STUB_LOG"\nexit "$STUB_EXIT"\n' >"$dir/bin/rustfmt"
     command chmod +x "$dir/bin/rustfmt"
     command cp "$dir/bin/rustfmt" "$dir/bin/cargo"
+    # Without a template, macOS mktemp ignores TMPDIR, which would hide a leak.
+    command printf '#!/bin/sh\nexec "%s" "$TMPDIR/list.XXXXXX"\n' "$(command -v mktemp)" >"$dir/bin/mktemp"
+    command chmod +x "$dir/bin/mktemp"
     command mkdir -p "$dir/nogit"
     command printf '#!/bin/sh\nexit 1\n' >"$dir/nogit/git"
     command chmod +x "$dir/nogit/git"

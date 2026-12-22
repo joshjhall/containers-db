@@ -108,6 +108,8 @@ setup_repo() {
         command printf '#!/bin/sh\n{ printf "ran "; for a; do printf "[%%s]" "$a"; done; } >>"$STUB_LOG"\n' >"$dir/bin/$tool"
     done
     command printf '#!/bin/sh\nprintf "a b.sh\\0"\nexit 1\n' >"$dir/badgit/git"
+    # Without a template, macOS mktemp ignores TMPDIR, which would hide a leak.
+    command printf '#!/bin/sh\nexec "%s" "$TMPDIR/list.XXXXXX"\n' "$(command -v mktemp)" >"$dir/bin/mktemp"
     command chmod +x "$dir/bin"/* "$dir/badgit/git"
 }
 
@@ -223,12 +225,23 @@ test_fixture_missing_and_links() {
 test_fixture_no_files() {
     have_tools || return 0
     broken nofiles '[ "$#" -eq 0 ] || ' '' 'runs its tool with no files' "${TOOL_RECIPES[@]}"
+    broken emptyfails '[ "$#" -eq 0 ] || ' '[ "$#" -ne 0 ] && ' 'fails with no files' "${TOOL_RECIPES[@]}"
+}
+
+test_fixture_failing_and_unknown_recipes() {
+    have_tools || return 0
+    broken toolfails ' -- "$@"' ' -- "$@"; exit 1' 'failed: ' "${TOOL_RECIPES[@]}"
+    broken unknown 'lint-md *files' 'lint-prose *files' 'not in recipe_types' lint-prose
 }
 
 test_fixture_git_failure_and_cleanup() {
     have_tools || return 0
     broken gitfail '>"$list"' '>"$list" || true' 'passes when git fails' \
         lint-conflicts lint-large-files "${TOOL_RECIPES[@]}"
+    local recipe
+    for recipe in "${TOOL_RECIPES[@]}"; do
+        assert_contains "$PROBLEMS" "$recipe: runs its tool when git fails" "gitfail: $recipe runs its tool"
+    done
     broken leak "trap 'rm -f \"\$list\"' EXIT" ':' 'leaves a temporary file' \
         lint-conflicts lint-large-files "${TOOL_RECIPES[@]}"
 }
@@ -237,6 +250,7 @@ run_test test_recipes "Deleted, non-ASCII and dangling names, and a failing git"
 run_test test_fixture_quoted_names "Fixture: a mangled name is reported"
 run_test test_fixture_missing_and_links "Fixture: a deleted file or a skipped symlink is reported"
 run_test test_fixture_no_files "Fixture: a tool run without files is reported"
+run_test test_fixture_failing_and_unknown_recipes "Fixture: a failing or unlisted recipe is reported"
 run_test test_fixture_git_failure_and_cleanup "Fixture: an ignored git failure or a leftover file is reported"
 
 generate_report
