@@ -404,6 +404,35 @@ fn disjoint_edges_in_one_file_fail() {
     );
 }
 
+/// Nothing else has to constrain the target for this to be a conflict.
+#[test]
+fn a_range_that_contradicts_itself_fails() {
+    let edges = "tools/cli_a/versions/1.0.0.json:/requires/0 (>=3.0, <1.0)";
+    let broken: Doc = ("cli_a", "1.0.0", &[">=3.0, <1.0"]);
+    assert_unsatisfiable(&[broken], edges);
+    assert_unsatisfiable(&[broken, ("cli_a", "2.0.0", &[])], edges);
+
+    // Allows exactly one version, which is enough.
+    let docs: &[Doc] = &[("cli_a", "1.0.0", &[">=1.0.0, <=1.0.0"])];
+    assert_eq!(diagnostics(docs), [""; 0]);
+}
+
+#[test]
+fn a_calver_range_that_contradicts_itself_fails() {
+    let (tmp, _) = repo(&[("cli_a", "1.0.0", &[">=2027.01, <2026.01"])]);
+    let index = json!({
+        "schemaVersion": 1, "id": "cli_b", "kind": "cli", "version_style": "calver"
+    });
+    fs::write(tmp.path().join("tools/cli_b/index.json"), index.to_string()).unwrap();
+    assert_eq!(
+        diagnostics_in(&tmp),
+        [
+            "[catalog-wide]: requires[] intersection on `cli_b` is unsatisfiable — \
+          tools/cli_a/versions/1.0.0.json:/requires/0 (>=2027.01, <2026.01)"
+        ]
+    );
+}
+
 /// `--only` sees one file, so a cross-file conflict is out of its reach.
 #[test]
 fn only_mode_skips_cross_file_conflicts() {
