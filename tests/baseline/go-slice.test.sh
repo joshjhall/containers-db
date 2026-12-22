@@ -11,6 +11,7 @@
 #     skip guard and no glob loses a file that changes the result;
 #   - the recipes and tests/run.sh call the tools with the right arguments and
 #     the pinned Go, and lint-go refuses a golangci-lint that is not the pin;
+#   - the test selector's command picks the packages that reach the changed one;
 #   - both CI platforms run exactly the expected commands, with nothing allowed
 #     to fail or be skipped;
 #   - the hooks and recipes pass hook-just-gate.sh when added to a rendered
@@ -269,7 +270,41 @@ EOF
     # `go mod tidy` drops a toolchain line equal to the go line.
     command printf 'module m\n\ngo 1.2.3\n' >"$dir/repo/go.mod"
     same "go.mod without a toolchain line" "go1.2.3 govulncheck[./...]" "$(recipe_run "$dir" audit-go)"
+    # Go accepts the two lines in either order.
+    command printf 'module m\n\ntoolchain go1.2.4\n\ngo 1.2.3\n' >"$dir/repo/go.mod"
+    same "go.mod with the toolchain line first" "go1.2.4 govulncheck[./...]" "$(recipe_run "$dir" audit-go)"
     [ -z "$(command ls -A "$dir/tmp")" ] || command printf 'a recipe leaves a temporary file\n'
+}
+
+# selector_command_problems <slice-file> — runs the selector's command with a
+# `go` that prints a fixed dependency list, in the form go 1.27.5 prints it.
+selector_command_problems() {
+    local dir="$WORKDIR/selector"
+    command mkdir -p "$dir/bin"
+    command awk '/^\*\*Selector\.\*\*/ { s = 1 } p && /^```$/ { exit } p { print } s && /^```bash$/ { p = 1 }' "$1" >"$dir/cmd.sh"
+    # m/a has a test; m/c imports m/a only from its test; m/b has no test; m/d
+    # does not import m/a; m/ax only looks like it.
+    command cat >"$dir/bin/go" <<'EOF'
+#!/bin/sh
+case "$1 $2 $3 $5" in
+    'list -test -f ./...') ;;
+    *) exit 1 ;;
+esac
+cat <<'LIST'
+m/b m/a
+m/a.test m/a [m/a.test]
+m/a.test testing
+m/c m/b
+m/c [m/c.test] m/a
+m/c.test m/a
+m/c.test m/c [m/c.test]
+m/d.test m/d [m/d.test]
+m/d.test m/ax
+LIST
+EOF
+    command chmod +x "$dir/bin/go"
+    same "selector for m/a" "m/a m/c" \
+        "$(env -u BASH_ENV pkg=m/a PATH="$dir/bin:$PATH" bash "$dir/cmd.sh" | command paste -sd ' ' -)"
 }
 
 # layering_problems <slice-file> — hook-just-gate.sh over the slice's hooks and
@@ -292,7 +327,7 @@ layering_problems() {
 test_slice() {
     have_tools || return 0
     local check
-    for check in pin config hook ci recipe layering; do
+    for check in pin config hook ci recipe selector_command layering; do
         assert_output_empty "$("${check}_problems" "$SLICE")" "go.md has no $check problems"
     done
 }
@@ -355,7 +390,8 @@ test_fixture_recipes() {
     have_tools || return 0
     local list="git ls-files -z '*.go' >\"\$list\"" at
     broken recipe_problems 'export GOTOOLCHAIN' 'GOTOOLCHAIN' 'lint-go: want "go1.27.5 golangci-lint'
-    broken recipe_problems '$1 == "go" { v = "go" $2 } ' '' 'go.mod without a toolchain line: want'
+    broken recipe_problems '$1 == "go" && v == "" { v = "go" $2 } ' '' 'go.mod without a toolchain line: want'
+    broken recipe_problems '$1 == "go" && v == ""' '$1 == "go"' 'go.mod with the toolchain line first: want'
     broken recipe_problems '"$goroot/bin/gofmt" -s -w' 'gofmt -s -w' 'gofmt from PATH'
     broken recipe_problems '"$goroot/bin/gofmt" -s -d' 'gofmt -s -d' 'gofmt from PATH'
     broken recipe_problems '"$goroot/bin/gofmt" -s -w -- "$@"' '"$goroot/bin/gofmt" -s -w -- $@' 'fmt-go with one file: want'
@@ -384,6 +420,13 @@ test_fixture_recipes() {
     broken recipe_problems $'cd "$ROOT"\n' '' 'outside the repo root: '
 }
 
+test_fixture_selector() {
+    broken selector_command_problems 'go list -test -f' 'go list -f' 'selector for m/a: want'
+    broken selector_command_problems '$1 ~ /\.test$/ && ' '' 'selector for m/a: want'
+    broken selector_command_problems '$2 == pkg' '$2 ~ pkg' 'selector for m/a: want'
+    broken selector_command_problems 'sub(/\.test$/, "", $1); ' '' 'selector for m/a: want'
+}
+
 test_fixture_layering() {
     have_tools || return 0
     broken layering_problems 'run: just lint-go' 'run: golangci-lint run' 'does not call just: golangci-lint run'
@@ -397,6 +440,7 @@ run_test test_fixture_config "Fixture: a weakened lint config is reported"
 run_test test_fixture_hooks "Fixture: a wrong guard, glob or stage is reported"
 run_test test_fixture_ci "Fixture: a weakened or skippable CI job is reported"
 run_test test_fixture_recipes "Fixture: a recipe with the wrong arguments is reported"
+run_test test_fixture_selector "Fixture: a selector command that picks the wrong packages is reported"
 run_test test_fixture_layering "Fixture: a hook that bypasses just is reported"
 
 generate_report

@@ -107,13 +107,15 @@ issues:
   security and correctness rules:
   - `common-false-positives` hides gosec's G103 (`unsafe`), G204 (a command built
     from a variable) and G304 (a file path from a variable). gosec still reports
-    a command or path that comes from user input, as G702 and G703.
+    a command or path as G702 or G703 when it can trace it to a source it knows,
+    such as an HTTP request.
   - `legacy` hides gosec's G301, G302 and G307 (file and directory permissions)
     and G104 (which repeats errcheck), staticcheck's SA4011 (a `break` with no
     effect), and `go vet`'s "possible misuse of unsafe.Pointer".
 
-  A repo that uses `unsafe`, or runs commands with elevated rights, should remove
-  both presets.
+  Remove both presets in a repo that uses `unsafe`, runs commands with elevated
+  rights, or takes commands or paths from another untrusted source, such as a
+  message queue.
 - **`nolintlint`** makes every `//nolint` name its linter and give a reason.
 - **No formatter is enabled here.** The `gofmt` hook is the only formatter.
 
@@ -200,7 +202,7 @@ pre-push:
 
 ```just
 # The exact Go to run: go.mod's toolchain line, or its go line without one.
-export GOTOOLCHAIN := `awk '$1 == "go" { v = "go" $2 } $1 == "toolchain" { v = $2 } END { print v }' go.mod`
+export GOTOOLCHAIN := `awk '$1 == "go" && v == "" { v = "go" $2 } $1 == "toolchain" { v = $2 } END { print v }' go.mod`
 
 golangci_lint_version := "2.16.0"
 govulncheck_version := "1.11.0"
@@ -295,8 +297,8 @@ and those reach go through `just lint` and `just test`. There, add only
   `just install-go-tools` before `just lint`. Core's default image has no go, so
   without this both jobs fail.
 
-`bin/install-tools.sh` is core's installer. It provides `just`, and puts the
-directory that `install-go-tools` writes to on PATH.
+`bin/install-tools.sh` is core's installer. It provides `just`. On GitHub it also
+puts the directory that `install-go-tools` writes to on PATH.
 
 GitHub Actions — `lint`, `test` and `security` stages:
 
@@ -353,7 +355,8 @@ go-security:
 
 - The GitLab jobs inherit core's `default: before_script`, which runs
   `bin/install-tools.sh`. That script needs a Debian-based image, so do not use
-  `-alpine`.
+  `-alpine`. It cannot change the job's PATH on GitLab, so `before_script` must
+  also run `export PATH="$HOME/.local/bin:$PATH"`, as the rendered one does.
 - The image tag is a second copy of the Go pin. Bump it with `go.mod`;
   `tests/baseline/go-slice.test.sh` fails when this slice's copies disagree.
 - A vulnerability can be published without any change to the repo, and none of
