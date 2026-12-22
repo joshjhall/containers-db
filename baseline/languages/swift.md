@@ -352,8 +352,10 @@ Core's `lint` recipe also runs `just fmt-swift-check` and `just lint-swift`.
 - **swift-format can pass at pre-commit and fail at pre-push.** Formatting fixes
   layout, but the check also reports names it cannot fix, such as a constant in
   `snake_case`.
-- **The pre-push SwiftLint hook has no glob.** A change to `.swiftlint.yml` alone
-  can fail it. Its recipe takes files, so a glob could only be `*.swift`.
+- **The pre-push SwiftLint hook has no glob**, an exception to the slice
+  contract. Its recipe takes files, so `hook-just-gate.sh` allows only the glob
+  `*.swift`. That would skip a change to `.swiftlint.yml` alone, which can fail
+  the hook.
 - **On a Mac**, install both tools with Homebrew. If Homebrew has a newer
   SwiftLint than the pin, download the pinned release instead.
 - **A vulnerability with no fix** can be accepted in `osv-scanner.toml`, with a
