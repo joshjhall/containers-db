@@ -421,6 +421,7 @@ test_fixture_recipes() {
     broken recipe_problems 'gofmt" -s -w -- "$@"' 'gofmt" -s -w -- "$@" || true' 'fmt-go passes when its tool fails'
     broken recipe_problems 'gofmt" -s -d -- "$@"' 'gofmt" -s -d -- "$@" || true' 'fmt-go-check passes when its tool fails'
     broken recipe_problems 'goroot="$(go env GOROOT)"' 'goroot="$(go env GOROOT || true)"' 'fmt-go does not stop when go fails'
+    broken recipe_problems $'goroot="$(go env GOROOT)"\n    # -d' $'goroot="$(go env GOROOT || true)"\n    # -d' 'fmt-go-check does not stop when go fails'
     # The first match is in fmt-go; `\n    ` and four spaces reach fmt-go-check's.
     for at in 'fmt-go|        ' $'fmt-go-check|\n    '; do
         broken recipe_problems "${at#*|}$list" "${at#*|}$list || true" "${at%%|*} does not stop when git fails"
