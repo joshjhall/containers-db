@@ -93,7 +93,7 @@ test_glob_mismatch_fails() {
 
 test_recipe_pattern_mismatch_fails() {
     have_tools || return 0
-    mutate pattern justfile "git ls-files '*.py')" "git ls-files '*.py' '*.pyi')"
+    mutate pattern justfile "git ls-files -z '*.py'" "git ls-files -z '*.py' '*.pyi'"
     gate_on pattern
     assert_equals "1" "$RC" "A recipe pattern that drifts from its hook glob fails"
     assert_contains "$OUT" "recipe 'fmt-py' git ls-files (*.py *.pyi)" "...naming the drifted recipe"
@@ -170,9 +170,9 @@ test_other_separators_fail() {
 
 test_recipe_with_two_patterns_fails() {
     have_tools || return 0
-    mutate twopat justfile "        list=\"\$(git ls-files '*.md')\"" \
-        "        list=\"\$(git ls-files '*.md')\"
-        extra=\"\$(git ls-files '*.markdown')\""
+    mutate twopat justfile "        git ls-files -z '*.md' >\"\$list\"" \
+        "        git ls-files -z '*.md' >\"\$list\"
+        git ls-files -z '*.markdown' >>\"\$list\""
     gate_on twopat
     assert_equals "1" "$RC" "A file-taking recipe with two git ls-files lines fails the gate"
     assert_contains "$OUT" "recipe 'lint-md' takes files but has 2 git ls-files lines" "...naming the recipe and count"
@@ -189,7 +189,7 @@ test_unbraced_glob_mismatch_fails() {
 
 test_recipe_without_pattern_fails() {
     have_tools || return 0
-    mutate nopattern justfile "        list=\"\$(git ls-files '*.md')\"" "        list=\"\$(find . -name '*.md')\""
+    mutate nopattern justfile "        git ls-files -z '*.md' >\"\$list\"" "        find . -name '*.md' -print0 >\"\$list\""
     gate_on nopattern
     assert_equals "1" "$RC" "A file-taking recipe with no git ls-files line fails the gate"
     assert_contains "$OUT" "recipe 'lint-md' takes files but has 0 git ls-files lines" \
@@ -263,7 +263,7 @@ test_patternless_recipe_keeps_checking() {
     have_tools || return 0
     # rule 4 asks a recipe with NO quoted pathspec for its patterns; that must
     # not abort the gate before it reaches a direct tool call in a later hook.
-    mutate nopat2 justfile "        list=\"\$(git ls-files '*.md')\"" "        list=\"\$(find . -name '*.md')\""
+    mutate nopat2 justfile "        git ls-files -z '*.md' >\"\$list\"" "        find . -name '*.md' -print0 >\"\$list\""
     python3 -I -c '
 import sys
 p = sys.argv[1]

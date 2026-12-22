@@ -317,6 +317,7 @@ jobs:
           tests/baseline/validate-platform-mutations.test.sh
           tests/baseline/pin-lockstep.test.sh
           tests/baseline/rust-slice.test.sh
+          tests/baseline/whole-tree-recipes.test.sh
           tests/baseline/lib/slice-parsers.sh
 
       - name: Slice contract conformance
@@ -330,6 +331,9 @@ jobs:
 
       - name: Hook-just gate (lefthook → just → tool)
         run: tests/baseline/hook-just-gate.test.sh
+
+      - name: Whole-tree recipes (deleted and non-ASCII names, #697)
+        run: tests/baseline/whole-tree-recipes.test.sh
 
       - name: Render parity against goldens
         run: tests/baseline/render-parity.test.sh

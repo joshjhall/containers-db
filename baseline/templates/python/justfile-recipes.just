@@ -4,8 +4,10 @@ fmt-py *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        list="$(git ls-files '*.py')"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z '*.py' >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     [ "$#" -eq 0 ] || ruff format -- "$@"
 
@@ -14,8 +16,10 @@ lint-py *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        list="$(git ls-files '*.py')"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z '*.py' >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     [ "$#" -eq 0 ] || ruff check -- "$@"
 
@@ -24,7 +28,9 @@ fmt-py-check *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        list="$(git ls-files '*.py')"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z '*.py' >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     [ "$#" -eq 0 ] || ruff format --check -- "$@"
