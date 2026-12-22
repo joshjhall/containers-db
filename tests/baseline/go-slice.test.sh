@@ -100,7 +100,7 @@ version "2"
 run {"allow-serial-runners":true}
 linters.default "standard"
 linters.enable ["errorlint","gocritic","gosec","nakedret","nolintlint","revive","unparam"]
-linters.settings {"nolintlint":{"require-explanation":true,"require-specific":true}}
+linters.settings {"gosec":{"config":{"global":{"nosec":true}}},"nolintlint":{"require-explanation":true,"require-specific":true}}
 linters.exclusions {"presets":["comments","common-false-positives","legacy","std-error-handling"],"rules":[{"path":"_test\\.go","linters":["gosec"]}]}
 issues {"max-issues-per-linter":0,"max-same-issues":0}
 EOF
@@ -373,6 +373,7 @@ test_fixture_config() {
     broken config_problems 'default: standard' 'default: none' '.golangci.yml: -linters.default'
     broken config_problems $'    - gosec\n' '' '.golangci.yml: -linters.enable'
     broken config_problems 'require-explanation: true' 'require-explanation: false' '.golangci.yml: -linters.settings'
+    broken config_problems 'nosec: true' 'nosec: false' '.golangci.yml: -linters.settings'
     broken config_problems 'path: _test\.go' 'path: .*' '.golangci.yml: -linters.exclusions'
     broken config_problems '  max-same-issues: 0' '  max-same-issues: 3' '.golangci.yml: -issues'
     broken config_problems 'package-ecosystem: gomod' 'package-ecosystem: npm' 'dependabot.yml: -['

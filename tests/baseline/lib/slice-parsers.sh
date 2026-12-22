@@ -304,12 +304,13 @@ repo_git() { (cd "$1/repo" && shift && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_IN
 # after `just <recipe> failed` if it did. STUB_EXIT is the stub's exit code;
 # STUB_PATH goes in front of PATH. `test` starts run.sh from /, and the stub says
 # so when it is not called in the repo root.
-# BASH_ENV is unset because a startup file that rebuilds PATH would hide it.
+# BASH_ENV is unset because a startup file that rebuilds PATH would hide it, and
+# GOTOOLCHAIN so that only the slice's own justfile can set it.
 recipe_run() {
     local dir="$1"
     shift
     : >"$dir/log"
-    (cd "$dir/repo" && env -u BASH_ENV -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+    (cd "$dir/repo" && env -u BASH_ENV -u GOTOOLCHAIN -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
         TMPDIR="$dir/tmp" STUB_ROOT="$dir/repo" STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" PATH="${STUB_PATH:-}$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
         command printf 'just %s failed' "$*"
     command cat "$dir/log"

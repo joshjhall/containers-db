@@ -82,6 +82,11 @@ linters:
     - revive
     - unparam
   settings:
+    gosec:
+      config:
+        global:
+          # Ignore gosec's own `#nosec` comments, which need no reason.
+          nosec: true
     nolintlint:
       require-explanation: true
       require-specific: true
@@ -116,7 +121,13 @@ issues:
   Remove both presets in a repo that uses `unsafe`, runs commands with elevated
   rights, writes secrets to disk, or takes commands or paths from another
   untrusted source, such as a message queue.
-- **`nolintlint`** makes every `//nolint` name its linter and give a reason.
+- **`nolintlint`** makes every `//nolint` name its linter and give a reason. It
+  does not check gosec's `#nosec`, so the config turns that comment off.
+- **The other linters added to the standard set:** `errorlint` finds wrapped
+  errors compared with `==`, `gocritic` finds suspicious code such as duplicate
+  branches, `gosec` finds security problems, `nakedret` finds bare returns in long
+  functions, `revive` replaces the removed `golint`, and `unparam` finds
+  parameters that are never used or always get the same value.
 - **No formatter is enabled here.** The `gofmt` hook is the only formatter.
 
 `tests/run.sh` — required: the single entry point (`core.md` § 6).
