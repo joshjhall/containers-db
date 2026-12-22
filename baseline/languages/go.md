@@ -114,8 +114,8 @@ issues:
     effect), and `go vet`'s "possible misuse of unsafe.Pointer".
 
   Remove both presets in a repo that uses `unsafe`, runs commands with elevated
-  rights, or takes commands or paths from another untrusted source, such as a
-  message queue.
+  rights, writes secrets to disk, or takes commands or paths from another
+  untrusted source, such as a message queue.
 - **`nolintlint`** makes every `//nolint` name its linter and give a reason.
 - **No formatter is enabled here.** The `gofmt` hook is the only formatter.
 
@@ -387,8 +387,9 @@ suite, which is always allowed.
 | `go.mod`, `go.sum`, `go.work`, shared test helpers (`internal/testutil/**`), `.golangci.yml`, `justfile`, `tests/run.sh`, CI and hook config | **full suite** |
 | a deleted path, any path not listed above, or a selection that is empty | **full suite** |
 
-When a path matches two rows, the wider selection wins. For the first row, with
-`pkg` set to the changed package's import path:
+When a path matches two rows, the wider selection wins. A `testdata` file that a
+non-test file embeds with `//go:embed` counts as a first-row path. For the first
+row, with `pkg` set to the changed package's import path:
 
 ```bash
 go list -test -f '{{range .Deps}}{{$.ImportPath}} {{.}}{{"\n"}}{{end}}' ./... |

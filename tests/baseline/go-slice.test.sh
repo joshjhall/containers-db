@@ -209,7 +209,10 @@ esac
     printf '%s %s' "$GOTOOLCHAIN" "$name"
     for a; do printf '[%s]' "$a"; done
 } >>"$STUB_LOG"
-exit "$STUB_EXIT"
+# STUB_ONLY limits the failure to calls whose arguments contain it.
+case "$*" in
+    *"$STUB_ONLY"*) exit "$STUB_EXIT" ;;
+esac
 EOF
     # Without a template, macOS mktemp ignores TMPDIR, which would hide a leak.
     command printf '#!/bin/sh\nexec "%s" "$TMPDIR/list.XXXXXX"\n' "$(command -v mktemp)" >"$dir/bin/mktemp"
@@ -272,6 +275,10 @@ EOF
             *) command printf '%s passes when its tool fails\n' "$recipe" ;;
         esac
     done
+    # The second install must not hide that the first one failed.
+    same "install-go-tools when only golangci-lint fails" \
+        "just install-go-tools failed$go GOBIN=$TOOLS_BIN go[install][github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$lint]" \
+        "$(STUB_EXIT=1 STUB_ONLY=golangci-lint recipe_run "$dir" install-go-tools)"
     # `go mod tidy` drops a toolchain line equal to the go line.
     command printf 'module m\n\ngo 1.2.3\n' >"$dir/repo/go.mod"
     same "go.mod without a toolchain line" "go1.2.3 govulncheck[./...]" "$(recipe_run "$dir" audit-go)"
@@ -422,6 +429,7 @@ test_fixture_recipes() {
     broken recipe_problems 'govulncheck@v{{ govulncheck_version }}' 'govulncheck@latest' 'install-go-tools: want'
     broken recipe_problems 'export GOBIN="${TOOLS_BIN:-$HOME/.local/bin}"' 'export GOBIN="$HOME/bin"' 'install-go-tools: want'
     broken recipe_problems '${TOOLS_BIN:-$HOME/.local/bin}' '${TOOLS_BIN:-$HOME/bin}' 'install-go-tools without TOOLS_BIN: want'
+    broken recipe_problems $'set -euo pipefail\n    export GOBIN' 'export GOBIN' 'install-go-tools when only golangci-lint fails: want'
     broken recipe_problems '|| set -- ./...' '|| :' 'tests/run.sh: want'
     broken recipe_problems 'go test "$@"' 'go test ./...' 'tests/run.sh with arguments: want'
     broken recipe_problems 'go test "$@"' 'go test "$@" || true' 'test passes when its tool fails'
