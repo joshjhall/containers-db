@@ -114,6 +114,9 @@ where [.regular, .executable, .test, .macro].contains(target.type) {
     target.swiftSettings = (target.swiftSettings ?? []) + [.treatAllWarnings(as: .error)]
 }'
     differs Package.swift "$want" "$(fence_after_label Package.swift "$1" | command sed -n '/^for /,$p')"
+    # SwiftPM looks in Tests/ by default, which is not tests/ on Linux.
+    [[ "$(fence_after_label Package.swift "$1" | command grep testTarget)" == *', path: "tests/ExampleTests")'* ]] ||
+        command printf 'Package.swift: the test target has no path under tests/\n'
     differs .gitignore .build/ "$(fence_after_label .gitignore "$1")"
 }
 
@@ -442,6 +445,7 @@ test_fixture_config() {
     broken config_problems $'  - force_try\n' '' '.swiftlint.yml: -only_rules'
     broken config_problems $'excluded:\n  - .build\n' '' '.swiftlint.yml: -excluded'
     broken config_problems 'package-ecosystem: swift' 'package-ecosystem: npm' 'dependabot.yml: -['
+    broken config_problems ', path: "tests/ExampleTests"' '' 'the test target has no path under tests/'
     broken config_problems 'as: .error' 'as: .warning' 'Package.swift: -    target.swiftSettings'
     broken config_problems '.executable, .test' '.executable' 'Package.swift: -where'
     broken config_problems $'\n.build/\n' $'\nbuild/\n' '.gitignore: -.build/'
