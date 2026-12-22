@@ -332,7 +332,7 @@ mod tests {
             methods: &[Tier2Method],
         ) -> anyhow::Result<MethodPins> {
             if self.refuse.contains(&version) {
-                return Err(Refused(format!("demo {version} amd64: hash mismatch")).into());
+                return Err(Refused(format!("just {version} amd64: hash mismatch")).into());
             }
             anyhow::ensure!(self.broken != Some(version), "timed out");
             let pin = |m: &Tier2Method| (m.name.clone(), "a".repeat(64));
@@ -346,10 +346,10 @@ mod tests {
 
     fn tier2_catalog_with(algorithm: &str) -> tempfile::TempDir {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("tools/demo");
+        let dir = tmp.path().join("tools/just");
         std::fs::create_dir_all(dir.join("versions")).unwrap();
         let index = json!({
-            "id": "demo", "default_version": "1.0.0", "available": [{ "version": "1.0.0" }],
+            "id": "just", "default_version": "1.0.0", "available": [{ "version": "1.0.0" }],
         });
         // No `released`, like the baseline tools' entries.
         let version = json!({
@@ -367,7 +367,7 @@ mod tests {
 
     async fn scan(stub: Stub) -> anyhow::Result<(Scanned, Option<String>)> {
         let tmp = tier2_catalog();
-        scan_one(tmp.path(), "demo", Arc::new(stub), at(2026, 6, 1)).await
+        scan_one(tmp.path(), "just", Arc::new(stub), at(2026, 6, 1)).await
     }
 
     #[tokio::test]
@@ -389,7 +389,7 @@ mod tests {
         assert_eq!(index["default_version"], "1.0.0", "never moved by a scan");
         assert_eq!(
             refused.as_deref(),
-            Some("refused 1 version(s):\ndemo 1.2.0 amd64: hash mismatch")
+            Some("refused 1 version(s):\njust 1.2.0 amd64: hash mismatch")
         );
     }
 
@@ -416,7 +416,7 @@ mod tests {
         };
         let mut manifest = Manifest::new("abc".into());
         let mode = Mode::Stage(&mut manifest);
-        let ok = scan_and_apply(tmp.path(), "demo", Arc::new(stub), mode, at(2026, 6, 1)).await;
+        let ok = scan_and_apply(tmp.path(), "just", Arc::new(stub), mode, at(2026, 6, 1)).await;
         assert!(!ok, "a refusal must turn the run red");
         assert!(manifest.plans.is_empty());
         assert_eq!(manifest.failures.len(), 1);
@@ -429,7 +429,7 @@ mod tests {
     #[tokio::test]
     async fn a_refusal_does_not_stop_the_other_versions_being_applied() {
         let tmp = tier2_catalog();
-        let template = tmp.path().join("tools/demo/versions/1.0.0.json");
+        let template = tmp.path().join("tools/just/versions/1.0.0.json");
         let mut broken: Value = serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
         broken["install_methods"][0]["dependencies"] = json!([{ "tool": "ghost" }]);
         std::fs::write(&template, broken.to_string()).unwrap();
@@ -440,7 +440,7 @@ mod tests {
         };
         let mut manifest = Manifest::new("abc".into());
         let mode = Mode::Stage(&mut manifest);
-        let ok = scan_and_apply(tmp.path(), "demo", Arc::new(stub), mode, at(2026, 6, 1)).await;
+        let ok = scan_and_apply(tmp.path(), "just", Arc::new(stub), mode, at(2026, 6, 1)).await;
         assert!(!ok);
         let [applied, refused] = manifest.failures.as_slice() else {
             panic!("expected two failures, got {:?}", manifest.failures);
@@ -452,7 +452,7 @@ mod tests {
         );
         assert_eq!(
             refused.error,
-            "refused 1 version(s):\ndemo 1.1.0 amd64: hash mismatch"
+            "refused 1 version(s):\njust 1.1.0 amd64: hash mismatch"
         );
     }
 
@@ -475,14 +475,14 @@ mod tests {
             refuse: vec![],
             broken: None,
         };
-        let (scanned, refused) = scan_one(tmp.path(), "demo", Arc::new(stub), at(2026, 6, 1))
+        let (scanned, refused) = scan_one(tmp.path(), "just", Arc::new(stub), at(2026, 6, 1))
             .await
             .unwrap();
         assert!(matches!(scanned, Scanned::NoChange));
         assert_eq!(
             refused.as_deref(),
             Some(
-                "refused 1 version(s):\ndemo 1.1.0: x: cannot pin algorithm \"sha512\", only sha256"
+                "refused 1 version(s):\njust 1.1.0: x: cannot pin algorithm \"sha512\", only sha256"
             )
         );
     }
@@ -506,7 +506,7 @@ mod tests {
     async fn a_scan_by_date_starts_from_the_last_cataloged_release() {
         let tmp = tier2_catalog();
         let file = json!({ "version": "1.0.0", "released": "2026-03-01" });
-        let path = tmp.path().join("tools/demo/versions/1.0.0.json");
+        let path = tmp.path().join("tools/just/versions/1.0.0.json");
         std::fs::write(path, file.to_string()).unwrap();
         let release = |version: &str, month, day| UpstreamVersion {
             version: version.into(),
@@ -520,7 +520,7 @@ mod tests {
             release("1.1.0", 5, 1),
             release("0.9.1", 4, 1),
         ]);
-        let (scanned, refused) = scan_one(tmp.path(), "demo", Arc::new(adapter), at(2026, 6, 1))
+        let (scanned, refused) = scan_one(tmp.path(), "just", Arc::new(adapter), at(2026, 6, 1))
             .await
             .unwrap();
         let Scanned::Plan(plan) = scanned else {

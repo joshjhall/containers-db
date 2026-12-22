@@ -1067,17 +1067,18 @@ mod tests {
     fn tier2_plan(sha256: &str) -> (tempfile::TempDir, Plan) {
         let repo = catalog_repo();
         let p = repo.path();
-        write_tool(p, None, TIER2_TEMPLATE);
-        git(p, &["commit", "-qam", "tier 2"]);
+        write_tool_as(p, "just", None, TIER2_TEMPLATE);
+        git(p, &["add", "."]);
+        git(p, &["commit", "-qm", "tier 2"]);
         let mut plan = Plan {
             pins: [("1.0.0".into(), [("x".into(), sha256.into())].into())].into(),
             ..stage::plan_for_tests()
         };
-        plan.tool_id = "foo".into();
+        plan.tool_id = "just".into();
         plan.new_versions = vec!["1.0.0".into()];
         plan.releases[0].version = "1.0.0".into();
         let (kind, rel, act) = (&plan.kind, &plan.releases, &plan.activity);
-        plan.files = stage::render_files(p, "foo", kind, rel, &plan.pins, act, plan.now).unwrap();
+        plan.files = stage::render_files(p, "just", kind, rel, &plan.pins, act, plan.now).unwrap();
         (repo, plan)
     }
 
@@ -1093,7 +1094,7 @@ mod tests {
         };
         let mut delivered = false;
         stage::deliver_plan_with(p, &plan, hash_of, |req| {
-            let file = std::fs::read_to_string(p.join("tools/foo/versions/1.0.0.json"))?;
+            let file = std::fs::read_to_string(p.join("tools/just/versions/1.0.0.json"))?;
             assert!(file.contains(&sha), "{file}");
             delivered = true;
             pr::discard_generated(p, &req.tool_id)?;
@@ -1113,7 +1114,7 @@ mod tests {
         assert_eq!(
             err.to_string(),
             format!(
-                "plan for `foo`: 1.0.0 amd64 is pinned to {} but https://x/v1.0.0/foo.gz hashes to {real}",
+                "plan for `just`: 1.0.0 amd64 is pinned to {} but https://x/v1.0.0/foo.gz hashes to {real}",
                 "b".repeat(64)
             )
         );
@@ -1128,6 +1129,50 @@ mod tests {
         let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
         assert_eq!(err.to_string(), "GET https://x returned 404");
         assert_eq!(git(p, &["status", "--porcelain"]), "");
+    }
+
+    /// The re-render runs first, so only URLs from this checkout are fetched.
+    #[test]
+    fn delivery_refuses_a_tampered_url_without_downloading_anything() {
+        let (repo, mut plan) = tier2_plan(&"a".repeat(64));
+        let file = plan
+            .files
+            .iter_mut()
+            .find(|f| f.path.ends_with("1.0.0.json"));
+        let file = file.unwrap();
+        let tampered = file.contents.replace("https://x/", "https://evil/");
+        assert_ne!(file.contents, tampered);
+        file.contents = tampered;
+        let hash_of = |url: &str| panic!("downloaded {url}");
+        let err = stage::deliver_plan_with(repo.path(), &plan, hash_of, no_pr).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "plan for `just`: staged files differ from what this checkout renders for its releases"
+        );
+        assert_eq!(git(repo.path(), &["status", "--porcelain"]), "");
+    }
+
+    /// Like ruff: Tier 2, but no adapter here ever checked its checksums.
+    #[test]
+    fn delivery_refuses_pins_for_a_tool_no_adapter_vets() {
+        let (repo, mut plan) = tier2_plan(&"a".repeat(64));
+        let p = repo.path();
+        write_tool_as(p, "ruff", None, TIER2_TEMPLATE);
+        git(p, &["add", "."]);
+        git(p, &["commit", "-qm", "ruff"]);
+        plan.tool_id = "ruff".into();
+        let (kind, rel, act) = (&plan.kind, &plan.releases, &plan.activity);
+        plan.files = stage::render_files(p, "ruff", kind, rel, &plan.pins, act, plan.now).unwrap();
+        let hash_of = |url: &str| panic!("downloaded {url}");
+        let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "plan for `ruff`: it pins checksums, but no adapter vets this tool's"
+        );
+        // Dropping the pins doesn't get it through either.
+        plan.pins.clear();
+        let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
+        assert!(format!("{err:#}").contains("no vetted sha256"), "{err:#}");
     }
 
     /// Genuine renders, so nothing but the version rules can refuse them.
@@ -1168,7 +1213,7 @@ mod tests {
         arm["platform"]["arch"] = serde_json::json!(["arm64"]);
         arm["source_url_template"] = "https://x/v0.9.0/foo-arm.gz".into();
         methods.push(arm);
-        write_tool(p, None, &template.to_string());
+        write_tool_as(p, "just", None, &template.to_string());
         git(p, &["commit", "-qam", "two methods"]);
 
         let mut second = plan.releases[0].clone();
@@ -1179,7 +1224,7 @@ mod tests {
         let methods = || [("x".into(), sha.clone()), ("y".into(), sha.clone())].into();
         plan.pins = [("1.0.0".into(), methods()), ("1.1.0".into(), methods())].into();
         let (kind, rel, act) = (&plan.kind, &plan.releases, &plan.activity);
-        plan.files = stage::render_files(p, "foo", kind, rel, &plan.pins, act, plan.now).unwrap();
+        plan.files = stage::render_files(p, "just", kind, rel, &plan.pins, act, plan.now).unwrap();
 
         let last = "https://x/v1.1.0/foo-arm.gz";
         let real = "c".repeat(64);
@@ -1187,7 +1232,7 @@ mod tests {
         let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
         assert_eq!(
             err.to_string(),
-            format!("plan for `foo`: 1.1.0 arm64 is pinned to {sha} but {last} hashes to {real}")
+            format!("plan for `just`: 1.1.0 arm64 is pinned to {sha} but {last} hashes to {real}")
         );
         assert_eq!(git(p, &["status", "--porcelain"]), "");
     }

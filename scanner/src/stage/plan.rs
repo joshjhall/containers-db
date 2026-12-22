@@ -207,8 +207,8 @@ pub(super) fn check_version_policy(repo_root: &Path, plan: &Plan) -> Result<()> 
 /// their dates) and which listed version becomes the default — never older
 /// than the current one (`generate::update_index`) — never what its files
 /// say: install URLs and every other index field come from the checkout's
-/// template, and Tier 2 checksums are proven separately by [`check_pins`]. Same commit, same inputs, same code, so an
-/// untampered plan always matches.
+/// template, and Tier 2 checksums are proven separately by [`check_pins`].
+/// Same commit, same inputs, same code, so an untampered plan always matches.
 pub(super) fn check_rerender(repo_root: &Path, plan: &Plan) -> Result<()> {
     let id = &plan.tool_id;
     let rendered = render_files(
@@ -394,6 +394,13 @@ impl Plan {
                 "plan for `{id}`: pins name {v:?}, which is not a new version"
             );
         }
+        // Only the GitHub-releases adapter makes pins. A plan with them for
+        // any other tool (ruff is Tier 2 but unscanned) didn't come from a
+        // scan, so nothing ever compared them to a publisher's checksum.
+        anyhow::ensure!(
+            self.pins.is_empty() || github_releases::policy_for(id).is_some(),
+            "plan for `{id}`: it pins checksums, but no adapter vets this tool's"
+        );
         let mut indexes = 0;
         let mut versions = Vec::new();
         for file in &self.files {

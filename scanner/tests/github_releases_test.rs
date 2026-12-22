@@ -313,7 +313,10 @@ async fn a_failed_download_is_not_a_refusal() {
     // The artifact itself is unmounted, so it answers 404.
     let err = pin(&server, Evidence::GithubDigest).await.unwrap_err();
     assert!(!err.is::<Refused>(), "{err:#}");
-    assert!(format!("{err:#}").contains("404"), "{err:#}");
+    // The context names what failed, for the tracking issue.
+    let err = format!("{err:#}");
+    assert!(err.starts_with("demo 1.1.0 amd64: GET "), "{err}");
+    assert!(err.contains("404"), "{err}");
 }
 
 /// Permanent, unlike an outage, so it must not block the other versions.
