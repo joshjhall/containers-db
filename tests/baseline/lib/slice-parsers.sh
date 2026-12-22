@@ -294,3 +294,41 @@ differs() {
         esac
     done <<<"$out"
 }
+
+# --- Shared by the *-slice.test.sh gates --------------------------------------
+
+# repo_git <dir> [args] — git in <dir>/repo, whatever repo the caller is in.
+repo_git() { (cd "$1/repo" && shift && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git "$@"); }
+
+# recipe_run <dir> <recipe> [args] — prints the arguments the stub was given,
+# after `just <recipe> failed` if it did. STUB_EXIT is the stub's exit code;
+# STUB_PATH goes in front of PATH. `test` starts run.sh from /, and the stub says
+# so when it is not called in the repo root.
+# BASH_ENV is unset because a startup file that rebuilds PATH would hide it.
+recipe_run() {
+    local dir="$1"
+    shift
+    : >"$dir/log"
+    (cd "$dir/repo" && env -u BASH_ENV -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+        TMPDIR="$dir/tmp" STUB_ROOT="$dir/repo" STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" PATH="${STUB_PATH:-}$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
+        command printf 'just %s failed' "$*"
+    command cat "$dir/log"
+}
+
+# broken <check> <old> <new> <expected problem>
+# Replaces the first <old> in a scratch copy of the slice and asserts <check>
+# reports <expected problem>. A replacement that changes nothing is a test bug.
+# The caller sources harness.sh and sets SLICE.
+broken() {
+    local text copy="$WORKDIR/broken.md"
+    text="$(command cat "$SLICE")"
+    case "$text" in
+        *"$2"*) ;;
+        *)
+            _fail "fixture target not found in ${SLICE##*/}: $2"
+            return 0
+            ;;
+    esac
+    command printf '%s\n' "${text%%"$2"*}$3${text#*"$2"}" >"$copy"
+    assert_contains "$("$1" "$copy")" "$4" "$1 reports: $4"
+}
