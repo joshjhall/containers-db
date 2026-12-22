@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "ruby",
+  "display_name": "Ruby",
+  "kind": "language",
+  "homepage": "https://www.ruby-lang.org",
+  "source_repo": "https://github.com/ruby/ruby",
+  "license": "Ruby OR BSD-2-Clause",
+  "activity": {
+    "score": "very-active",
+    "scan_cadence_days": 30,
+    "scanned_at": "2026-12-22T00:00:00Z"
+  },
+  "channels": {
+    "stable": {
+      "default": true,
+      "description": "Ruby releases. A new minor ships each December and gets about three years of support."
+    }
+  },
+  "default_version": "4.0.10",
+  "available": [
+    {
+      "version": "4.0.10"
+    }
+  ],
+  "validation_tiers": {
+    "tier2": {
+      "available": true,
+      "notes": "sha256 of the source tarball, as published in ruby-lang.org's release data (_data/releases.yml)."
+    }
+  }
+}

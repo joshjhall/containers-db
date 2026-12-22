@@ -3,8 +3,8 @@
 //!
 //!   - Rule 4: parseable version + constraint
 //!   - Rule 5: mutual exclusion of `version` and `version_constraint`
-//!   - Rule 6: requires[] intersection across the catalog
 //!
+//! Rule 6 is in `requires_intersection.rs` and rule 8 in `language_target.rs`.
 //! Rules 1-3 are exercised by the negative fixture loop in CI plus the
 //! `catalog::tests` unit tests.
 
@@ -200,118 +200,6 @@ fn version_and_constraint_on_same_edge_is_mutually_exclusive() {
         msg.contains("mutually exclusive"),
         "expected mutual-exclusion diagnostic, got: {msg}",
     );
-}
-
-#[test]
-fn requires_intersection_across_catalog_passes_when_compatible() {
-    let tmp = fixture_repo();
-    let root = tmp.path();
-    write(
-        &root.join("tools/cli_a/versions/1.0.0.json"),
-        r#"{
-            "schemaVersion": 1, "tool": "cli_a", "version": "1.0.0",
-            "requires": [
-                { "tool": "cli_b", "version_constraint": ">=1.7, <3" }
-            ],
-            "install_methods": [
-                { "name": "x",
-                  "verification": { "tier": 4, "algorithm": "sha256", "tofu": true },
-                  "source_url_template": "https://x" }
-            ]
-        }"#,
-    );
-    write(
-        &root.join("fixtures/another/versions/0.5.0.json"),
-        r#"{
-            "schemaVersion": 1, "tool": "another", "version": "0.5.0",
-            "requires": [
-                { "tool": "cli_b", "version_constraint": ">=1.8.5" }
-            ],
-            "install_methods": [
-                { "name": "x",
-                  "verification": { "tier": 4, "algorithm": "sha256", "tofu": true },
-                  "source_url_template": "https://x" }
-            ]
-        }"#,
-    );
-    let cat = catalog::load(root).unwrap();
-    let diags = rules::check_all(root, &cat, None).unwrap();
-    assert!(
-        diags.is_empty(),
-        "expected compatible ranges to pass: {diags:?}"
-    );
-}
-
-#[test]
-fn requires_intersection_fails_on_disjoint_ranges() {
-    let tmp = fixture_repo();
-    let root = tmp.path();
-    write(
-        &root.join("tools/cli_a/versions/1.0.0.json"),
-        r#"{
-            "schemaVersion": 1, "tool": "cli_a", "version": "1.0.0",
-            "requires": [
-                { "tool": "cli_b", "version_constraint": ">=2.0" }
-            ],
-            "install_methods": [
-                { "name": "x",
-                  "verification": { "tier": 4, "algorithm": "sha256", "tofu": true },
-                  "source_url_template": "https://x" }
-            ]
-        }"#,
-    );
-    write(
-        &root.join("fixtures/another/versions/0.5.0.json"),
-        r#"{
-            "schemaVersion": 1, "tool": "another", "version": "0.5.0",
-            "requires": [
-                { "tool": "cli_b", "version_constraint": "<1.0" }
-            ],
-            "install_methods": [
-                { "name": "x",
-                  "verification": { "tier": 4, "algorithm": "sha256", "tofu": true },
-                  "source_url_template": "https://x" }
-            ]
-        }"#,
-    );
-    let cat = catalog::load(root).unwrap();
-    let diags = rules::check_all(root, &cat, None).unwrap();
-    let msg = diags
-        .iter()
-        .map(|d| d.to_string())
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(
-        msg.contains("requires[] intersection on `cli_b` is unsatisfiable"),
-        "expected unsatisfiable-intersection diagnostic, got: {msg}",
-    );
-}
-
-#[test]
-fn only_mode_skips_intersection_check() {
-    let tmp = fixture_repo();
-    let root = tmp.path();
-    let path = root.join("tools/cli_a/versions/1.0.0.json");
-    write(
-        &path,
-        r#"{
-            "schemaVersion": 1, "tool": "cli_a", "version": "1.0.0",
-            "requires": [
-                { "tool": "cli_b", "version_constraint": ">=2.0" }
-            ],
-            "install_methods": [
-                { "name": "x",
-                  "verification": { "tier": 4, "algorithm": "sha256", "tofu": true },
-                  "source_url_template": "https://x" }
-            ]
-        }"#,
-    );
-    let cat = catalog::load(root).unwrap();
-    // Even though >=2.0 alone would never cross the intersection check
-    // (only one edge), confirm `--only` mode short-circuits the
-    // aggregation path and only reports per-edge violations.
-    let diags = rules::check_all(root, &cat, Some(&path)).unwrap();
-    assert!(diags.is_empty(), "got: {diags:?}");
 }
 
 /// Write cli_a@1.0.0 depending on `gcc` narrowed to `platforms`.

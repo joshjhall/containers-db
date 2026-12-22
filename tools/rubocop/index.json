@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "rubocop",
+  "display_name": "RuboCop",
+  "kind": "cli",
+  "homepage": "https://rubocop.org",
+  "source_repo": "https://github.com/rubocop/rubocop",
+  "license": "MIT",
+  "activity": {
+    "score": "very-active",
+    "signals": {
+      "releases_last_90d": 5,
+      "last_release_at": "2026-11-25T00:00:00Z"
+    },
+    "scan_cadence_days": 30,
+    "scanned_at": "2026-12-22T00:00:00Z"
+  },
+  "channels": {
+    "stable": {
+      "default": true,
+      "description": "RubyGems releases."
+    }
+  },
+  "default_version": "1.93.0",
+  "language_target": {
+    "tool": "ruby",
+    "config": {
+      "file": ".rubocop.yml",
+      "key": "AllCops.TargetRubyVersion",
+      "format": "{major}.{minor}"
+    }
+  },
+  "available": [
+    {
+      "version": "1.93.0"
+    }
+  ],
+  "validation_tiers": {
+    "tier2": {
+      "available": true,
+      "notes": "sha256 of the .gem, as published by the RubyGems API. It covers rubocop itself, not the gems it depends on."
+    }
+  }
+}

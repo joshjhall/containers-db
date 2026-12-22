@@ -348,7 +348,7 @@
           "minLength": 1
         },
         "version_constraint": {
-          "description": "Comparator expression (e.g., `>=1.8.5`, `~=2.4`). Parsed per the target tool's `version_style`. The placeholder comparator currently shipped only accepts the literal `*`; real comparator wiring lands in a follow-up issue.",
+          "description": "Comparator expression (e.g., `>=1.8.5`, `~=2.4`). Parsed per the target tool's `version_style`. `*` accepts any version, a comma means AND (`>=2.6.0, <3.4`), and a bare literal is an exact match. RubyGems' `~>` is not accepted; spell it as a range.",
           "type": "string",
           "minLength": 1
         },
@@ -384,12 +384,13 @@
           "minLength": 1
         },
         "method_kind": {
-          "description": "Which luggage installer implementation runs this method. Distinct from the tool-level `kind` in `tool.schema.json`, which is a coarse category (`language`, `cli`, ...); this is the install *shape*. `script-installer` runs a downloaded executable (rustup-init, nvm); `binary-tarball` unpacks a prebuilt archive; `package-manager` defers to the host package manager; `source-build` compiles from source.",
+          "description": "Which luggage installer implementation runs this method. Distinct from the tool-level `kind` in `tool.schema.json`, which is a coarse category (`language`, `cli`, ...); this is the install *shape*. `script-installer` runs a downloaded executable (rustup-init, nvm); `binary-tarball` unpacks a prebuilt archive; `package-manager` defers to the host package manager; `language-package-manager` defers to a language's own (gem, pip, npm, cargo), the language being the one this version's `requires[]` names; `source-build` compiles from source.",
           "type": "string",
           "enum": [
             "script-installer",
             "binary-tarball",
             "package-manager",
+            "language-package-manager",
             "source-build"
           ]
         },

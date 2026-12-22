@@ -10,7 +10,7 @@ publish = false
 
 [workspace.dependencies]
 db-validator = { path = "validator" }
-containers-common = { git = "https://github.com/joshjhall/containers", rev = "6f9816882c0f359674dc35cdae2a10614f16d8b2" }
+containers-common = { git = "https://github.com/joshjhall/containers", rev = "ece35a1a6dae37c66f310f92dc7f14284564d7c3" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.23"
