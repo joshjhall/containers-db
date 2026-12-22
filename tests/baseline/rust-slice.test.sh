@@ -7,7 +7,10 @@
 #   - the toolchain, MSRV, edition and cargo-deny versions agree everywhere the
 #     slice writes them;
 #   - no cargo, clippy or rustfmt hook has a skip guard, cargo-deny's hook has
-#     exactly the standard one, and the globs reach every Cargo.toml;
+#     exactly the standard one, each stage runs its recipes, and the globs reach
+#     every file that can change the result;
+#   - each member crate opts in to the workspace's lints, edition and MSRV;
+#   - the formatting recipes pass rustfmt the right files;
 #   - both CI platforms call every recipe, with nothing allowed to fail;
 #   - the hooks and recipes pass hook-just-gate.sh when added to a rendered
 #     justfile.
@@ -132,11 +135,11 @@ pin_problems() {
 
 # hook_problems <slice-file>
 hook_problems() {
-    local hooks="$WORKDIR/hooks.yml" name run skip globs recipe seen=""
+    local hooks="$WORKDIR/hooks.yml" name run skip globs want seen=$'\n'
     section_yaml "Hook entries" 0 "$1" >"$hooks"
     while IFS='|' read -r name run skip globs; do
         [ -n "$name" ] || continue
-        seen="$seen $run "
+        seen="$seen${name%%.*} $run"$'\n'
         if [ "$run" = "just deny-rs" ]; then
             same "$name guard" "$DENY_GUARD" "$skip"
         elif [ -n "$skip" ]; then
@@ -149,35 +152,100 @@ hook_problems() {
                     *) command printf '%s glob does not reach every Cargo.toml\n' "$name" ;;
                 esac
                 ;;
+            "just fmt-rs-check")
+                case " $globs " in
+                    *" .rustfmt.toml "*) ;;
+                    *) command printf '%s glob misses .rustfmt.toml\n' "$name" ;;
+                esac
+                ;;
         esac
     done < <(yq -r '
       to_entries[] | .key as $s | .value.commands | to_entries[]
       | $s + "." + .key + "|" + .value.run
         + "|" + ([(.value.skip // [])] | flatten | map(.run // tostring) | join(" ; "))
         + "|" + ([(.value.glob // [])] | flatten | join(" "))' "$hooks")
-    for recipe in "fmt-rs {staged_files}" $RECIPES; do
+    for want in "pre-commit just fmt-rs {staged_files}" "pre-commit just lint-rs" \
+        "pre-push just fmt-rs-check" "pre-push just lint-rs" "pre-push just deny-rs" "pre-push just test"; do
         case "$seen" in
-            *" just $recipe "*) ;;
-            *) command printf 'no hook runs just %s\n' "$recipe" ;;
+            *$'\n'"$want"$'\n'*) ;;
+            *) command printf 'missing hook: %s\n' "$want" ;;
         esac
     done
+    # `only` skips a hook as surely as `skip` does, and both also work on a stage.
+    yq -r 'to_entries[] | select(.value | (has("skip") or has("only"))) | .key + " can be skipped as a whole"' "$hooks"
+    yq -r '.[].commands[] | select(has("only")) | "a hook has an only condition: " + .run' "$hooks"
 }
 
 # ci_problems <slice-file>
 ci_problems() {
-    local n platform runs recipe
+    local n platform runs recipe key
     for n in 1 2; do
         platform=GitHub
         [ "$n" -eq 1 ] || platform=GitLab
         section_yaml "CI job" "$n" "$1" >"$WORKDIR/ci.yml"
         runs="$(yq -r '.[] | ((.steps // [])[].run, (.script // [])[]) | select(. != null)' "$WORKDIR/ci.yml")"
         for recipe in $RECIPES; do
-            command printf '%s\n' "$runs" | command grep -Fx "just $recipe" >/dev/null ||
+            command grep -qFx "just $recipe" <<<"$runs" ||
                 command printf '%s never runs just %s\n' "$platform" "$recipe"
         done
-        ! command grep -E 'allow_failure|continue-on-error|\|\| true|command -v' "$WORKDIR/ci.yml" >/dev/null ||
-            command printf '%s has a check that may fail or be skipped\n' "$platform"
+        # Any key that makes a job or step conditional or non-blocking.
+        yq -r '[.. | select(tag == "!!map") | keys | .[]] | unique | .[]
+          | select(test("^(if|when|rules|only|except|allow_failure|continue-on-error)$"))' "$WORKDIR/ci.yml" |
+            while IFS= read -r key; do command printf '%s has a skippable check: %s\n' "$platform" "$key"; done
+        # In a script, the one accepted `||` is `|| exit 1`.
+        command printf '%s\n' "$runs" | command sed 's/|| exit 1$//' |
+            { command grep -E '\|\||command -v' || true; } |
+            while IFS= read -r key; do command printf '%s has a skippable check: %s\n' "$platform" "$key"; done
     done
+}
+
+# member_problems <slice-file> — a member crate without these lines silently
+# escapes the workspace's lints, edition or MSRV.
+member_problems() {
+    local key
+    fence_after_label 'crates/<name>/Cargo.toml' "$1" >"$WORKDIR/member.toml"
+    for key in package.edition package.rust-version lints; do
+        same "member $key.workspace" true "$(yq -p toml -o json ".$key.workspace" "$WORKDIR/member.toml")"
+    done
+}
+
+# fmt_problems <slice-file> — runs both formatting recipes in a scratch repo
+# with a rustfmt that only records its arguments.
+fmt_problems() {
+    local dir="$WORKDIR/fmt" recipe flag got
+    command rm -rf "$dir"
+    command mkdir -p "$dir/bin" "$dir/repo"
+    fence_after_label justfile "$1" >"$dir/recipes"
+    { command printf 'set positional-arguments\n\n' && command cat "$dir/recipes"; } >"$dir/repo/justfile"
+    command printf '#!/bin/sh\nfor a; do printf "[%%s]" "$a"; done >>"$RUSTFMT_LOG"\n' >"$dir/bin/rustfmt"
+    command chmod +x "$dir/bin/rustfmt"
+    fmt_git "$dir" init -q
+    for recipe in fmt-rs fmt-rs-check; do
+        flag=""
+        [ "$recipe" = fmt-rs ] || flag="[--check]"
+        fmt_git "$dir" rm -rq --cached --ignore-unmatch .
+        got="$(fmt_run "$dir" "$recipe")"
+        [ -z "$got" ] || command printf '%s with no Rust files ran rustfmt: %s\n' "$recipe" "$got"
+        command mkdir -p "$dir/repo/src"
+        command touch "$dir/repo/a b.rs" "$dir/repo/src/lib.rs" "$dir/repo/untracked.rs"
+        fmt_git "$dir" add "a b.rs" src/lib.rs
+        same "$recipe with no arguments" "${flag}[--][a b.rs][src/lib.rs]" "$(fmt_run "$dir" "$recipe")"
+    done
+    same "fmt-rs with one file" "[--][a b.rs]" "$(fmt_run "$dir" fmt-rs "a b.rs")"
+}
+
+fmt_git() { (cd "$1/repo" && shift && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git "$@"); }
+
+# fmt_run <dir> <recipe> [args] — prints what rustfmt was called with. BASH_ENV
+# is unset because a startup file that rebuilds PATH would hide the stub.
+fmt_run() {
+    local dir="$1"
+    shift
+    : >"$dir/log"
+    (cd "$dir/repo" && env -u BASH_ENV -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+        RUSTFMT_LOG="$dir/log" PATH="$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
+        command printf 'just %s failed' "$*"
+    command cat "$dir/log"
 }
 
 # layering_problems <slice-file> — hook-just-gate.sh over the slice's hooks and
@@ -214,6 +282,16 @@ test_slice_ci() {
 test_slice_layering() {
     have_tools || return 0
     assert_output_empty "$(layering_problems "$SLICE")" "The hooks and recipes pass hook-just-gate.sh"
+}
+
+test_slice_member() {
+    have_tools || return 0
+    assert_output_empty "$(member_problems "$SLICE")" "Member crates inherit the workspace's settings"
+}
+
+test_slice_fmt() {
+    have_tools || return 0
+    assert_output_empty "$(fmt_problems "$SLICE")" "The formatting recipes pass rustfmt the right files"
 }
 
 test_slice_blocks_parse() {
@@ -271,14 +349,38 @@ test_fixture_hooks() {
     broken hook_problems 'run: just lint-rs' $'skip: true\n      run: just lint-rs' 'pre-commit.clippy has a skip guard'
     broken hook_problems $'      skip:\n        - run: "! command -v cargo-deny >/dev/null 2>&1"\n' '' 'pre-push.cargo-deny guard: want'
     broken hook_problems '"*Cargo.toml"' '"**/Cargo.toml"' 'pre-commit.clippy glob does not reach'
-    broken hook_problems 'run: just deny-rs' 'run: just lint-rs' 'no hook runs just deny-rs'
+    broken hook_problems 'run: just deny-rs' 'run: just lint-rs' 'missing hook: pre-push just deny-rs'
+    broken hook_problems $'run: just lint-rs\n\n    cargo-deny:' $'run: just other\n\n    cargo-deny:' 'missing hook: pre-push just lint-rs'
+    broken hook_problems '        - ".rustfmt.toml"' '        - "x"' 'pre-push.rustfmt glob misses .rustfmt.toml'
+    broken hook_problems 'run: just lint-rs' $'only: [{ref: main}]\n      run: just lint-rs' 'only condition: just lint-rs'
+    broken hook_problems $'pre-push:\n  commands:' $'pre-push:\n  skip: true\n  commands:' 'pre-push can be skipped as a whole'
 }
 
 test_fixture_ci() {
     have_tools || return 0
     broken ci_problems '    - run: just deny-rs' '    - run: true' 'GitHub never runs just deny-rs'
     broken ci_problems $'    - just lint-rs\n' '' 'GitLab never runs just lint-rs'
-    broken ci_problems '  stage: security' $'  stage: security\n  allow_failure: true' 'GitLab has a check that may fail'
+    broken ci_problems '  stage: security' $'  stage: security\n  allow_failure: true' 'GitLab has a skippable check: allow_failure'
+    broken ci_problems '  stage: security' $'  stage: security\n  when: manual' 'GitLab has a skippable check: when'
+    broken ci_problems '  stage: security' $'  stage: security\n  rules: []' 'GitLab has a skippable check: rules'
+    broken ci_problems $'rust-security:\n' $'rust-security:\n  if: false\n' 'GitHub has a skippable check: if'
+    broken ci_problems '    - run: just test' $'    - run: just test\n      continue-on-error: true' 'GitHub has a skippable check: continue-on-error'
+    broken ci_problems '    - run: just test' '    - run: just test || true' 'GitHub has a skippable check: just test || true'
+    broken ci_problems '    - just deny-rs' '    - command -v cargo-deny && just deny-rs' 'GitLab has a skippable check: command -v'
+}
+
+test_fixture_member() {
+    have_tools || return 0
+    broken member_problems $'[lints]\nworkspace = true' '' 'member lints.workspace: want'
+    broken member_problems 'edition.workspace = true' '' 'member package.edition.workspace: want'
+    broken member_problems 'rust-version.workspace = true' '' 'member package.rust-version.workspace: want'
+}
+
+test_fixture_fmt() {
+    have_tools || return 0
+    broken fmt_problems '|| rustfmt -- "$@"' '|| rustfmt -- $@' 'fmt-rs with one file: want'
+    broken fmt_problems '[ "$#" -eq 0 ] || rustfmt -- "$@"' 'rustfmt -- "$@"' 'fmt-rs with no Rust files ran rustfmt'
+    broken fmt_problems "git ls-files '*.rs'" "git ls-files 'src/*.rs'" 'fmt-rs with no arguments: want'
 }
 
 test_fixture_layering() {
@@ -292,10 +394,14 @@ run_test test_slice_pins "Versions agree across the table, config blocks, recipe
 run_test test_slice_hooks "The toolchain's hooks are unguarded and cargo-deny's is guarded"
 run_test test_slice_ci "GitHub and GitLab jobs run every recipe, unguarded"
 run_test test_slice_layering "The hooks and recipes pass the hook-just gate"
+run_test test_slice_member "Member crates inherit the workspace's lints, edition and MSRV"
+run_test test_slice_fmt "The formatting recipes pass rustfmt the right files"
 run_test test_slice_blocks_parse "The config blocks parse"
 run_test test_fixture_pins "Fixture: each version mismatch is reported"
 run_test test_fixture_hooks "Fixture: a wrong guard, glob or missing hook is reported"
 run_test test_fixture_ci "Fixture: a missing or skippable CI check is reported"
+run_test test_fixture_member "Fixture: a member crate that inherits nothing is reported"
+run_test test_fixture_fmt "Fixture: a formatting recipe with the wrong files is reported"
 run_test test_fixture_layering "Fixture: a hook that bypasses just is reported"
 
 generate_report

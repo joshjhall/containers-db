@@ -317,6 +317,7 @@ jobs:
           tests/baseline/validate-platform-mutations.test.sh
           tests/baseline/pin-lockstep.test.sh
           tests/baseline/rust-slice.test.sh
+          tests/baseline/lib/slice-parsers.sh
 
       - name: Slice contract conformance
         run: bash tests/baseline/validate-slices.sh

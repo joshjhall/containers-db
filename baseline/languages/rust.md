@@ -166,8 +166,9 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []
 ```
 
-`Cargo.lock` — required, and committed for libraries too: every recipe passes
-`--locked`, which fails when the lockfile is missing or out of date.
+`Cargo.lock` — required, and committed for libraries too: every recipe that
+resolves dependencies passes `--locked`, which fails when the lockfile is
+missing or out of date.
 
 `tests/run.sh` — required: the single entry point (`core.md` § 6).
 
@@ -214,7 +215,10 @@ pre-commit:
 pre-push:
   commands:
     rustfmt:
-      glob: "*.rs"
+      glob:
+        - "*.rs"
+        - ".rustfmt.toml"
+        - "rust-toolchain.toml"
       run: just fmt-rs-check
 
     clippy:
@@ -256,14 +260,13 @@ fmt-rs *files:
     fi
     [ "$#" -eq 0 ] || rustfmt -- "$@"
 
-# Check Rust formatting without writing. No arguments: every tracked *.rs.
-fmt-rs-check *files:
+# Check the formatting of every tracked *.rs without writing. It takes no file
+# list, so its hook can also run when only the rustfmt config changes.
+fmt-rs-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ "$#" -eq 0 ]; then
-        list="$(git ls-files '*.rs')"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
-    fi
+    list="$(git ls-files '*.rs')"
+    while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
     [ "$#" -eq 0 ] || rustfmt --check -- "$@"
 
 # Lint the whole Rust workspace, tests and examples included. Warnings fail.
@@ -272,7 +275,7 @@ lint-rs:
 
 # Audit dependencies: advisories, licenses, duplicate versions, sources.
 deny-rs:
-    cargo deny check
+    cargo deny --locked check
 ```
 
 Core's `lint` recipe also runs `just lint-rs` and `just fmt-rs-check`.
@@ -294,8 +297,18 @@ Core's `lint` recipe also runs `just lint-rs` and `just fmt-rs-check`.
 ## CI job
 
 These are the **single-slice** jobs. They slot into core's `lint`, `test` and
-`security` stages, and call the recipes the hooks call. On GitHub, add all three
-to `merge-gate`'s `needs:`.
+`security` stages, and call the recipes the hooks call. On GitHub, add every job
+you use to `merge-gate`'s `needs:`.
+
+A repo rendered from `templates/` already has core's own `lint` and `test` jobs,
+and those reach cargo through `just lint` and `just test`. There, add only
+`rust-security`, and give core's two jobs the toolchain:
+
+- **GitHub:** add `- run: rustup toolchain install` before the `just` step. The
+  runner already has rustup.
+- **GitLab:** set each job's `image:` to the one `rust-lint` uses, and put
+  `rustup toolchain install` first in its `script:`. Core's default image has no
+  cargo, so without this both jobs fail.
 
 `bin/install-tools.sh` is core's installer and provides `just`. `rustup
 toolchain install` with no arguments installs what `rust-toolchain.toml` names,
@@ -389,12 +402,13 @@ suite, which is always allowed.
 | Changed path | Tests selected |
 | ------------ | -------------- |
 | `crates/<name>/src/<module>.rs`, `crates/<name>/src/<module>/**` | that module's unit tests, the crate's integration tests, and every test in the crates that depend on it |
-| `crates/<name>/src/lib.rs`, `crates/<name>/src/main.rs` | the whole crate and the crates that depend on it: `rdeps(<name>)` |
+| `crates/<name>/src/lib.rs`, `crates/<name>/src/main.rs`, `crates/<name>/src/bin/**` | the whole crate and the crates that depend on it: `rdeps(<name>)` |
 | `crates/<name>/tests/<file>.rs` | that integration test: `binary_id(<name>::<file>)` |
 | `Cargo.toml` (any), `Cargo.lock`, `build.rs`, `rust-toolchain.toml`, `.cargo/**`, shared test helpers (`tests/common/**`), `tests/run.sh`, CI and hook config | **full suite** |
 | a deleted path, or any path not listed above | **full suite** |
 
-For a change to `crates/mycrate/src/parser.rs`, the first row is:
+When a path matches two rows, the wider selection wins. For a change to
+`crates/mycrate/src/parser.rs`, the first row is:
 
 ```bash
 cargo nextest run -E '(package(mycrate) & (test(/^parser::/) + kind(test))) + (rdeps(mycrate) - package(mycrate))'
@@ -433,9 +447,12 @@ containers. The rest differs as follows.
 | Toolchain pin      | `1.99` in CI; no `rust-toolchain.toml`        | exact, in `rust-toolchain.toml`    | `core.md` § 4: an exact pin in one source |
 | rustfmt hook       | checks only                                   | fixes and re-stages                | `core.md` § 1: formatters auto-fix |
 | clippy scope       | per staged crate in the hook; CI omits `--all-targets` | whole workspace with `--all-targets`, everywhere | the hook and CI run one recipe, and test code is linted |
-| `--locked`         | not passed                                    | clippy and tests                   | CI must not resolve versions the lockfile does not name |
+| `--locked`         | not passed                                    | clippy, tests and cargo-deny       | CI must not resolve versions the lockfile does not name |
 | Missing cargo      | hook prints a rebuild hint, then fails        | hook fails                         | the hint is about containers' own image |
 | Tests at pre-push  | only the pushed crates                        | full suite                         | `core.md` § 1: the hook runs what CI runs |
+| Lint at pre-push   | no rustfmt or clippy hook                     | both run again                     | `core.md` § 1: the hook runs what CI runs |
+| CI runners         | an OS matrix                                  | one Linux runner                   | core's jobs use one runner; add a matrix if the repo supports other systems |
+| CI build step      | `cargo build --workspace` after the tests     | omitted                            | `lint-rs` already checks every target |
 | cargo-deny in CI   | separate scheduled workflow                   | `security` stage on every change   | `core.md` § 3: the stage includes the dependency audit |
 | cargo-deny pin     | `lib/features/rust-dev.sh`                    | `justfile`                         | that script is part of containers' image build |
 | `deny.toml` advisory ignores, license exception, duplicate skips, git source | filled in | empty lists | each entry is specific to containers' dependencies |
