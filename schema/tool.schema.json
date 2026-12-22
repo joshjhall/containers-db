@@ -245,6 +245,41 @@
         }
       }
     },
+    "language_target": {
+      "description": "The language whose selected version this tool's config must name. rubocop lints for the Ruby in `AllCops.TargetRubyVersion`, so its entry targets `ruby`. Consumers render `config.format` with the selected language version instead of hardcoding it. Which releases of this tool work with that version is a separate question, answered by `requires[]` on the version files; every version of a tool that sets this field must carry a `requires[]` edge on `tool` (validator rule 8).",
+      "type": "object",
+      "required": ["tool", "config"],
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "description": "The targeted language's `id`. Must be a `kind: language` entry; the cross-ref validator enforces this.",
+          "$ref": "#/$defs/ToolId"
+        },
+        "config": {
+          "description": "The config setting that carries the targeted language version.",
+          "type": "object",
+          "required": ["file", "key", "format"],
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "description": "Config file, relative to the project root (e.g., `.rubocop.yml`). Absolute paths and `..` components are rejected, so a consumer that joins it to the root stays inside.",
+              "type": "string",
+              "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$)).+$"
+            },
+            "key": {
+              "description": "Dotted path of the setting inside `file` (e.g., `AllCops.TargetRubyVersion`).",
+              "type": "string",
+              "minLength": 1
+            },
+            "format": {
+              "description": "Template for the setting's value. Placeholders: `{major}`, `{minor}`, and `{version}` (the full version string). `{major}.{minor}` renders Ruby 4.0.10 as `4.0`; ruff's `target-version` would be `py{major}{minor}`. At least one placeholder is required, since a constant would not follow the language version.",
+              "type": "string",
+              "pattern": "^[^{}]*(\\{(major|minor|version)\\}[^{}]*)+$"
+            }
+          }
+        }
+      }
+    },
     "available": {
       "description": "Catalog of versions known to this tool entry. The list is the source of truth for `luggage list-versions`. Each entry may carry `last_known_good_for` fossil records describing the most recent OS/distro version on which this tool version was tested before support was dropped. Required for every kind except `system_package` (host package manager owns version selection, no per-version files exist).",
       "type": "array",

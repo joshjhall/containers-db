@@ -135,6 +135,42 @@ prerequisites the platform needs before luggage runs the method's
 fetch/extract/invoke steps (typically the system_package entries the
 host package manager will install).
 
+Versions of one tool are alternatives, since only one is ever installed.
+Two rubocop releases may ask for disjoint Ruby ranges. The validator
+rejects the catalog only when no choice of one version per tool satisfies
+every `requires[]` edge on a target.
+
+### Language targets
+
+Some tools depend on the language version you select in two ways, and the
+catalog answers each from a different place:
+
+| Question                                          | Answered by                                      |
+| ------------------------------------------------- | ------------------------------------------------ |
+| Given Ruby 4.0.10, which rubocop?                 | `requires[]` on each of the tool's version files |
+| And what goes in its `AllCops.TargetRubyVersion`? | `language_target` on the tool's `index.json`     |
+
+```json
+"language_target": {
+  "tool": "ruby",
+  "config": {
+    "file": ".rubocop.yml",
+    "key": "AllCops.TargetRubyVersion",
+    "format": "{major}.{minor}"
+  }
+}
+```
+
+`format` takes `{major}`, `{minor}` and `{version}`, so Ruby 4.0.10 renders
+as `4.0`. `containers-common` implements both halves: `newest_compatible`
+picks the tool version and `ConfigTarget::render` produces the value.
+`validator/tests/language_target.rs` is the worked example.
+
+Every version of a tool with a `language_target` needs a `requires[]` edge
+on that language with a version or range. A missing edge would read as
+"works with any version", so the validator rejects it. Copy the range from
+upstream's own metadata, such as a gemspec's `required_ruby_version`.
+
 ### Two `kind` fields, one nesting level apart
 
 The catalog has two unrelated fields named for a "kind". They live in
@@ -147,10 +183,12 @@ but an author editing an entry should know which is which:
 | `install_methods[].method_kind`| `version.schema.json` | Install *shape* — which luggage installer implementation runs the method |
 
 `method_kind` is deliberately not called `kind` for exactly that reason.
-Its four values are `script-installer` (run a downloaded executable —
+Its five values are `script-installer` (run a downloaded executable —
 rustup-init, nvm), `binary-tarball` (unpack a prebuilt archive),
-`package-manager` (defer to the host package manager), and `source-build`
-(compile from source).
+`package-manager` (defer to the host package manager),
+`language-package-manager` (defer to a language's own, such as gem or
+pip), and `source-build` (compile from source). luggage does not run the
+two package-manager kinds yet; it reports them as not implemented.
 
 `method_kind` carries the dispatch semantics; the sibling `name` is a
 human-readable label for logs and error messages only. luggage switches
@@ -184,7 +222,7 @@ view. That is why exact `version` pins on a Dependency targeting a
 `kind: "system_package"` are forbidden — only `version_constraint`
 expressions are allowed, and they act as guards (e.g. "refuse if
 glibc < 2.31"). This rule cannot be expressed in pure JSON Schema
-across files and is enforced by `scripts/validate-cross-refs.mjs`.
+across files and is enforced by the Rust validator (`validator/`).
 
 Constraint expressions are parsed by `containers-common::version`, the
 shared Rust parser/comparator that backs every consumer of the catalog

@@ -6,6 +6,7 @@
 //!   - Rule 2 (no pin on system_package) needs each tool's `kind`.
 //!   - Rule 3 (platform narrowing) needs the system_package platform map.
 //!   - Rule 4 (parseable constraint) needs each tool's `version_style`.
+//!   - Rule 8 (language target) needs each tool's `language_target.tool`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -23,6 +24,8 @@ pub struct ToolMeta {
     pub version_style: VersionStyle,
     /// Set when `kind == "system_package"`; otherwise `None`.
     pub system_package_platforms: Option<BTreeSet<String>>,
+    /// Id of the language this tool targets (`language_target.tool`).
+    pub language_target: Option<String>,
     /// Path to the `index.json` this metadata came from. Used for
     /// diagnostic output.
     pub source: PathBuf,
@@ -37,6 +40,11 @@ pub struct Catalog {
 impl Catalog {
     pub fn get(&self, id: &str) -> Option<&ToolMeta> {
         self.entries.get(id)
+    }
+
+    /// Every entry, ordered by id.
+    pub fn iter(&self) -> impl Iterator<Item = &ToolMeta> {
+        self.entries.values()
     }
 
     pub fn len(&self) -> usize {
@@ -58,6 +66,13 @@ struct RawIndex {
     version_style: Option<String>,
     #[serde(default)]
     system_package: Option<RawSystemPackage>,
+    #[serde(default)]
+    language_target: Option<RawLanguageTarget>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawLanguageTarget {
+    tool: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -137,6 +152,7 @@ pub fn load(repo_root: &Path) -> Result<Catalog, CatalogError> {
                     kind,
                     version_style,
                     system_package_platforms,
+                    language_target: raw.language_target.map(|t| t.tool),
                     source: path,
                 },
             );

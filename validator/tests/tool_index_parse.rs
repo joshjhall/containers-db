@@ -74,8 +74,8 @@ fn tool_rejects_an_unknown_index_field() {
 
 #[test]
 fn tool_rejects_an_unknown_field_at_every_nested_strict_level() {
-    // Every nested `deny_unknown_fields` struct of `Tool` at the pinned rev
-    // (7118f81). No one index reaches them all: go has no alternatives or
+    // Every nested `deny_unknown_fields` struct of `Tool` at the pinned rev.
+    // No one index reaches them all: go has no alternatives or
     // system_package, and the system-package tools have no activity signals,
     // channels, ordering or available rows.
     let cases = [
@@ -86,6 +86,8 @@ fn tool_rejects_an_unknown_field_at_every_nested_strict_level() {
         ("go", "/channels/stable"),                       // Channel
         ("go", "/ordering"),                              // Ordering
         ("go", "/available/0"),                           // AvailableEntry
+        ("rubocop", "/language_target"),                  // LanguageTarget
+        ("rubocop", "/language_target/config"),           // ConfigTarget
         ("libc_dev", "/alternatives/0"),                  // Alternative
         ("libc_dev", "/system_package"),                  // SystemPackage
         ("libc_dev", "/system_package/platforms/debian"), // SystemPackagePlatform

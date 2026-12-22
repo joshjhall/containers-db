@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "tool": "ruby",
+  "version": "4.0.10",
+  "released": "2026-11-18",
+  "channel": "stable",
+  "install_methods": [
+    {
+      "name": "ruby-source",
+      "method_kind": "source-build",
+      "platform": {
+        "os": [
+          "debian",
+          "ubuntu"
+        ],
+        "arch": [
+          "amd64",
+          "arm64"
+        ]
+      },
+      "dependencies": [
+        {
+          "tool": "ca_certificates"
+        },
+        {
+          "tool": "gcc",
+          "purpose": "build"
+        },
+        {
+          "tool": "libc_dev",
+          "purpose": "build"
+        },
+        {
+          "tool": "make",
+          "purpose": "build"
+        },
+        {
+          "tool": "openssl_dev"
+        },
+        {
+          "tool": "zlib_dev"
+        },
+        {
+          "tool": "libyaml_dev"
+        },
+        {
+          "tool": "libffi_dev"
+        }
+      ],
+      "source_url_template": "https://cache.ruby-lang.org/pub/ruby/4.0/ruby-{version}.tar.gz",
+      "prefix": "/usr/local",
+      "strip_components": 1,
+      "build_steps": [
+        {
+          "command": "./configure",
+          "args": [
+            "--prefix=/usr/local",
+            "--enable-shared",
+            "--disable-install-doc"
+          ]
+        },
+        {
+          "command": "make",
+          "args": [
+            "-j{nproc}"
+          ]
+        },
+        {
+          "command": "make",
+          "args": [
+            "install"
+          ]
+        }
+      ],
+      "verification": {
+        "tier": 2,
+        "algorithm": "sha256",
+        "pinned_checksum": "b53eef3371fa5d3e3b74340edcd015f06d5d8853968d4e539a5264fce41ed9f1"
+      }
+    }
+  ],
+  "metadata": {
+    "added_at": "2026-12-22T00:00:00Z",
+    "updated_at": "2026-12-22T00:00:00Z",
+    "schema_version": 1
+  }
+}
