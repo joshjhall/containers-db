@@ -177,6 +177,28 @@ fn an_opaque_pin_is_taken_literally() {
     );
 }
 
+#[test]
+fn a_calver_pin_is_an_exact_range() {
+    for (range, conflicts) in [(">=2026.01", 0), (">=2027.01", 1)] {
+        let (tmp, _) = repo(&[
+            ("cli_a", "1.0.0", &["pin 2026.04"]),
+            ("cli_c", "1.0.0", &[range]),
+        ]);
+        let index = json!({
+            "schemaVersion": 1, "id": "cli_b", "kind": "cli", "version_style": "calver"
+        });
+        fs::write(tmp.path().join("tools/cli_b/index.json"), index.to_string()).unwrap();
+        let found = diagnostics_in(&tmp);
+        assert_eq!(found.len(), conflicts, "{range}: {found:?}");
+        assert!(
+            found
+                .iter()
+                .all(|d| d.contains("intersection on `cli_b` is unsatisfiable")),
+            "{range}: {found:?}"
+        );
+    }
+}
+
 /// No host sees both edges, but the version picker applies each everywhere.
 #[test]
 fn platform_narrowed_edges_still_intersect() {
