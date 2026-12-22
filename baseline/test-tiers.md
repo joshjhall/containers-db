@@ -111,6 +111,9 @@ without one. The shapes:
   written by hand. Run it per changed file with `--passWithNoTests=false`: by
   default it exits 0 for a file that no test imports. The manifest, lockfile,
   `tsconfig*.json`, and test config and setup files are cross-cutting.
+- **Go** — packages, by import: the changed package and every package whose tests
+  reach it, found with `go list -test`. `go.mod`, `go.sum` and shared test helpers
+  select the full suite. `languages/go.md` has the path table and the command.
 - **Shell** — test-file selection by text match, librarian's pattern below. A
   script that another script sources or runs selects the full suite.
 
