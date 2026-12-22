@@ -1120,6 +1120,16 @@ mod tests {
         assert_eq!(git(p, &["status", "--porcelain"]), "");
     }
 
+    #[test]
+    fn delivery_refuses_a_plan_whose_artifact_cannot_be_downloaded() {
+        let (repo, plan) = tier2_plan(&"a".repeat(64));
+        let p = repo.path();
+        let hash_of = |_: &str| anyhow::bail!("GET https://x returned 404");
+        let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
+        assert_eq!(err.to_string(), "GET https://x returned 404");
+        assert_eq!(git(p, &["status", "--porcelain"]), "");
+    }
+
     /// Two versions with two methods each, where only the very last pin is bad.
     #[test]
     fn delivery_rehashes_every_version_and_method() {
