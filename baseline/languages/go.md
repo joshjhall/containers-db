@@ -455,9 +455,10 @@ GitLab CI — add this hidden job, `extends: .go-cache` to each Go job, and
   the module or a network service: run such tests with `-count=1`.
 - **Go trusts what the cache restores.** It checks a module against the checksum
   database when it downloads it, not when a build reuses it, and does not check
-  compiled packages. Whoever can write the cache can therefore change the tools.
+  compiled packages. Whoever can write the cache can therefore change the tools:
+  anyone who can push, and any test or dependency code that a cached job runs.
   Keep GitLab's separate caches for protected branches on, and do without the
-  cache if not everyone who can push is trusted.
+  cache if you do not trust all of these.
 
 ## Test framework & runner
 
