@@ -388,7 +388,8 @@ rust-security:
 - An advisory can appear without any change to the repo, and none of these jobs
   runs on a schedule. Add one, as containers does. On GitHub, put the
   `rust-security` steps in a second workflow with an `on: schedule` cron
-  trigger. On GitLab, create a pipeline schedule in the project's settings.
+  trigger, and give it the same top-level `permissions: contents: read` as the
+  main one (`core.md` § 3). On GitLab, create a pipeline schedule in the project's settings.
 
 ## Test framework & runner
 

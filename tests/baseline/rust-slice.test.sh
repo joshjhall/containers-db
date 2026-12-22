@@ -277,9 +277,9 @@ recipe_problems() {
     command mkdir -p "$dir/bin" "$dir/repo/tests"
     fence_after_label justfile "$1" >"$dir/recipes"
     { command printf 'set positional-arguments\n\n' && command cat "$dir/recipes"; } >"$dir/repo/justfile"
-    command printf '\ntest *args:\n    bash tests/run.sh "$@"\n' >>"$dir/repo/justfile"
+    command printf '\ntest *args:\n    cd / && bash "{{ justfile_directory() }}/tests/run.sh" "$@"\n' >>"$dir/repo/justfile"
     fence_after_label tests/run.sh "$1" >"$dir/repo/tests/run.sh"
-    command printf '#!/bin/sh\n{ printf %%s "${0##*/}"; for a; do printf "[%%s]" "$a"; done; } >>"$STUB_LOG"\nexit "$STUB_EXIT"\n' >"$dir/bin/rustfmt"
+    command printf '#!/bin/sh\n{ [ . -ef "$STUB_ROOT" ] || printf "outside the repo root: "; printf %%s "${0##*/}"; for a; do printf "[%%s]" "$a"; done; } >>"$STUB_LOG"\nexit "$STUB_EXIT"\n' >"$dir/bin/rustfmt"
     command chmod +x "$dir/bin/rustfmt"
     command cp "$dir/bin/rustfmt" "$dir/bin/cargo"
     command mkdir -p "$dir/nogit"
@@ -321,14 +321,15 @@ repo_git() { (cd "$1/repo" && shift && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_IN
 
 # recipe_run <dir> <recipe> [args] — prints the arguments the stub was given,
 # after `just <recipe> failed` if it did. STUB_EXIT is the stub's exit code;
-# STUB_PATH goes in front of PATH.
+# STUB_PATH goes in front of PATH. `test` starts run.sh from /, and the stub says
+# so when it is not called in the repo root.
 # BASH_ENV is unset because a startup file that rebuilds PATH would hide it.
 recipe_run() {
     local dir="$1"
     shift
     : >"$dir/log"
     (cd "$dir/repo" && env -u BASH_ENV -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
-        STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" PATH="${STUB_PATH:-}$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
+        STUB_ROOT="$dir/repo" STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" PATH="${STUB_PATH:-}$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
         command printf 'just %s failed' "$*"
     command cat "$dir/log"
 }
@@ -503,6 +504,7 @@ test_fixture_recipes() {
     broken recipe_problems '[ "$#" -eq 0 ] || rustfmt -- "$@"' 'rustfmt -- "$@"' 'fmt-rs with no Rust files ran rustfmt'
     broken recipe_problems 'rustfmt --check -- "$@"' 'rustfmt -- "$@"' 'fmt-rs-check with no arguments: want'
     broken recipe_problems '[ "$#" -eq 0 ] || rustfmt --check' 'rustfmt --check' 'fmt-rs-check with no Rust files ran rustfmt'
+    broken recipe_problems $'cd "$ROOT"\n' '' 'got "outside the repo root: cargo[test]'
     broken recipe_problems 'cargo clippy' 'rustfmt clippy' 'lint-rs: want'
     broken recipe_problems 'rustfmt --check -- "$@"' 'cargo --check -- "$@"' 'fmt-rs-check with no arguments: want'
     broken recipe_problems "git ls-files '*.rs')" "git ls-files '*.rs' || true)" 'fmt-rs passes when git fails'
