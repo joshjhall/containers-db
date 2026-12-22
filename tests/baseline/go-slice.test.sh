@@ -259,6 +259,11 @@ EOF
     same install-go-tools \
         "${out}[github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$lint]${out}[golang.org/x/vuln/cmd/govulncheck@v$vuln]" \
         "$(recipe_run "$dir" install-go-tools)"
+    # Without TOOLS_BIN the tools go to core's default directory.
+    out="$go GOBIN=$dir/home/.local/bin go[install]"
+    same "install-go-tools without TOOLS_BIN" \
+        "${out}[github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$lint]${out}[golang.org/x/vuln/cmd/govulncheck@v$vuln]" \
+        "$(unset TOOLS_BIN && HOME="$dir/home" recipe_run "$dir" install-go-tools)"
     same tests/run.sh "$go go[test][./...]" "$(recipe_run "$dir" test)"
     same "tests/run.sh with arguments" "$go go[test][-race][./a b]" "$(recipe_run "$dir" test -race "./a b")"
     for recipe in fmt-go fmt-go-check lint-go audit-go install-go-tools test; do
@@ -283,21 +288,23 @@ selector_command_problems() {
     command mkdir -p "$dir/bin"
     command awk '/^\*\*Selector\.\*\*/ { s = 1 } p && /^```$/ { exit } p { print } s && /^```bash$/ { p = 1 }' "$1" >"$dir/cmd.sh"
     # m/a has a test; m/c imports m/a only from its test; m/b has no test; m/d
-    # does not import m/a; m/ax only looks like it.
+    # does not import m/a; m/ax only looks like it. m/c comes first and twice, so
+    # the output must be sorted and unique.
     command cat >"$dir/bin/go" <<'EOF'
 #!/bin/sh
-case "$1 $2 $3 $5" in
-    'list -test -f ./...') ;;
+case "$*" in
+    'list -test -f {{range .Deps}}{{$.ImportPath}} {{.}}{{"\n"}}{{end}} ./...') ;;
     *) exit 1 ;;
 esac
 cat <<'LIST'
 m/b m/a
-m/a.test m/a [m/a.test]
-m/a.test testing
 m/c m/b
 m/c [m/c.test] m/a
 m/c.test m/a
+m/c.test m/a [m/c.test]
 m/c.test m/c [m/c.test]
+m/a.test m/a [m/a.test]
+m/a.test testing
 m/d.test m/d [m/d.test]
 m/d.test m/ax
 LIST
@@ -414,6 +421,7 @@ test_fixture_recipes() {
     broken recipe_problems '    govulncheck ./...' '    -govulncheck ./...' 'audit-go passes when its tool fails'
     broken recipe_problems 'govulncheck@v{{ govulncheck_version }}' 'govulncheck@latest' 'install-go-tools: want'
     broken recipe_problems 'export GOBIN="${TOOLS_BIN:-$HOME/.local/bin}"' 'export GOBIN="$HOME/bin"' 'install-go-tools: want'
+    broken recipe_problems '${TOOLS_BIN:-$HOME/.local/bin}' '${TOOLS_BIN:-$HOME/bin}' 'install-go-tools without TOOLS_BIN: want'
     broken recipe_problems '|| set -- ./...' '|| :' 'tests/run.sh: want'
     broken recipe_problems 'go test "$@"' 'go test ./...' 'tests/run.sh with arguments: want'
     broken recipe_problems 'go test "$@"' 'go test "$@" || true' 'test passes when its tool fails'
@@ -422,6 +430,8 @@ test_fixture_recipes() {
 
 test_fixture_selector() {
     broken selector_command_problems 'go list -test -f' 'go list -f' 'selector for m/a: want'
+    broken selector_command_problems 'range .Deps' 'range .Imports' 'selector for m/a: want'
+    broken selector_command_problems ' | sort -u' '' 'selector for m/a: want'
     broken selector_command_problems '$1 ~ /\.test$/ && ' '' 'selector for m/a: want'
     broken selector_command_problems '$2 == pkg' '$2 ~ pkg' 'selector for m/a: want'
     broken selector_command_problems 'sub(/\.test$/, "", $1); ' '' 'selector for m/a: want'

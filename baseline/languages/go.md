@@ -382,7 +382,7 @@ suite, which is always allowed.
 
 | Changed path | Tests selected |
 | ------------ | -------------- |
-| `<dir>/<file>.go`, except the files in the next row | the package in `<dir>`, and every package that imports it, directly or not, including only from its tests |
+| `<dir>/<file>.go`, except the files in the next row | the package in `<dir>`, and every package with tests that imports it, directly or not, including only from its tests |
 | `<dir>/<file>_test.go`, `<dir>/testdata/**` (`.go` files too) | the package in `<dir>` |
 | `go.mod`, `go.sum`, `go.work`, shared test helpers (`internal/testutil/**`), `.golangci.yml`, `justfile`, `tests/run.sh`, CI and hook config | **full suite** |
 | a deleted path, any path not listed above, or a selection that is empty | **full suite** |
@@ -400,10 +400,12 @@ that appears only in a test counts too. When `go list` fails, select the full
 suite: the pipeline alone would hide the failure. Pass the packages to
 `tests/run.sh`.
 
-The mapping misses a package that imports the changed one only under other build
-tags or on another system, and a test that reads another package's files or runs
-its program with `go run`. The full run after merge covers those, as far as it
-runs on those systems.
+A package without tests is never selected, so the selected run does not notice
+when a change stops one from compiling; `just lint-go` does. The mapping also
+misses a package that imports the changed one only under other build tags or on
+another system, and a test that reads another package's files or runs its program
+with `go run`. The full run after merge covers those, as far as it runs on those
+systems.
 
 ## Size-budget override
 
