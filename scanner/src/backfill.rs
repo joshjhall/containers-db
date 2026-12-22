@@ -8,6 +8,7 @@ use chrono::{DateTime, Utc};
 use crate::Scanned;
 use crate::activity::compute_tier;
 use crate::adapter::{Adapter, ToolIndex, UpstreamVersion};
+use crate::generate::release_key;
 use crate::pin;
 use crate::stage::{self, Activity, Kind, Plan};
 
@@ -33,7 +34,7 @@ pub(crate) async fn backfill_one(
     let (score, cadence_days) = compute_tier(&result.signals, result.source_archived, now);
 
     let mut existing = index.available_versions();
-    existing.sort_by_cached_key(|v| version_key(v));
+    existing.sort_by_cached_key(|v| release_key(v));
     let template_version = existing.first().cloned().ok_or_else(|| {
         anyhow::anyhow!("tool `{tool_id}` has no existing versions to template from")
     })?;
@@ -74,36 +75,32 @@ pub(crate) async fn backfill_one(
 }
 
 /// Upstream stable releases `v` with `lo <= v < oldest`, ascending; `lo` is the
-/// [`parse_floor`]-validated `--from` key.
+/// [`parse_floor`]-validated `--from` key. The floor has no pre-release part,
+/// so it admits that version's pre-releases too.
 ///
 /// Bounded above by the oldest cataloged version, so a backfill never
 /// touches the range the forward scan owns; versions already present are
 /// excluded by that bound.
 fn select_backfill(upstream: &[UpstreamVersion], lo: &[u64], oldest: &str) -> Vec<UpstreamVersion> {
-    let hi = version_key(oldest);
+    let hi = release_key(oldest);
     let mut out: Vec<UpstreamVersion> = upstream
         .iter()
         .filter(|v| v.channel == "stable")
         .filter(|v| {
-            let k = version_key(&v.version);
-            k.as_slice() >= lo && k < hi
+            let k = release_key(&v.version);
+            k.core.as_slice() >= lo && k < hi
         })
         .cloned()
         .collect();
-    out.sort_by_cached_key(|v| version_key(&v.version));
+    out.sort_by_cached_key(|v| release_key(&v.version));
     out.dedup_by(|a, b| a.version == b.version);
     out
-}
-
-/// Sort key for a dotted numeric version: `1.9.0` < `1.10.0`.
-fn version_key(v: &str) -> Vec<u64> {
-    v.split('.').map(|p| p.parse().unwrap_or(0)).collect()
 }
 
 /// Parse a user-supplied `--from` floor; every dot segment must be ASCII digits
 /// that fit a `u64`.
 ///
-/// Unlike [`version_key`], nothing defaults to `0`: `v1.82.0` would otherwise
+/// Unlike [`crate::generate::version_key`], nothing defaults to `0`: `v1.82.0` would otherwise
 /// key as `[0, 82, 0]` and select every release below the oldest entry. The
 /// digit check comes first because `u64::from_str` alone accepts a leading `+`.
 fn parse_floor(from: &str) -> anyhow::Result<Vec<u64>> {
@@ -601,5 +598,15 @@ mod tests {
             err.to_string(),
             "tool `demo` has Tier 2 install methods but its adapter cannot vet checksums for 1.82.0"
         );
+    }
+
+    #[test]
+    fn select_backfill_puts_a_release_above_its_prereleases() {
+        let stable = |v: &str| up(v, 2025, 1, 1, "stable");
+        let upstream = ["0.1.0", "0.1.0-beta.1", "0.1.0-alpha.30", "0.1.0-alpha.9"].map(stable);
+        let floor = parse_floor("0.1.0").unwrap();
+        let picked = select_backfill(&upstream, &floor, "0.1.0-alpha.31");
+        let ids: Vec<&str> = picked.iter().map(|v| v.version.as_str()).collect();
+        assert_eq!(ids, ["0.1.0-alpha.9", "0.1.0-alpha.30"]);
     }
 }

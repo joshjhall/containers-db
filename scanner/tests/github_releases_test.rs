@@ -2,6 +2,7 @@
 //! version, and every way a Tier 2 artifact is accepted or refused.
 
 use chrono::{Duration, SecondsFormat, Utc};
+use containers_common::version::{Version, VersionStyle};
 use scanner::adapter::{Adapter, NewestBy, ToolIndex};
 use scanner::adapters::github_releases::{Evidence, GithubReleasesAdapter, Policy, TOOLS};
 use scanner::pin::{Refused, Tier2Method, tier2_methods};
@@ -290,6 +291,37 @@ async fn refuses_a_release_missing_under_the_expected_tag() {
     assert_eq!(err, "demo 1.1.0 amd64: GitHub has no release tagged v1.1.0");
 }
 
+/// A source archive has no release lookup, so its own 404 says the same.
+#[tokio::test]
+async fn refuses_a_source_archive_missing_under_the_expected_tag() {
+    let url = "https://github.com/o/r/archive/refs/tags/v1.1.0.tar.gz";
+    let server = MockServer::start().await;
+    assert_eq!(
+        refusal(pin_url(&server, Evidence::HashOnly, url).await),
+        "demo 1.1.0 amd64: GitHub has no archive/refs/tags/v1.1.0.tar.gz"
+    );
+    let down = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&down)
+        .await;
+    let err = pin_url(&down, Evidence::HashOnly, url).await.unwrap_err();
+    assert!(!err.is::<Refused>(), "{err:#}");
+    assert!(format!("{err:#}").contains("503"), "{err:#}");
+}
+
+/// Skipping the check instead would pin without the publisher's word.
+#[tokio::test]
+async fn a_failed_checksum_download_is_not_a_refusal() {
+    let server = MockServer::start().await;
+    let assets = json!([{ "name": ASSET }, { "name": "SHA256SUMS" }]);
+    release(&server, assets, &[]).await;
+    let err = pin(&server, Evidence::Publisher).await.unwrap_err();
+    assert!(!err.is::<Refused>(), "{err:#}");
+    let err = format!("{err:#}");
+    assert!(err.contains("/SHA256SUMS returned 404"), "{err}");
+}
+
 #[tokio::test]
 async fn an_api_outage_while_vetting_is_not_a_refusal() {
     let server = MockServer::start().await;
@@ -338,6 +370,11 @@ fn every_registered_tool_has_pinnable_catalog_methods() {
         let index = ToolIndex::from_path(&dir.join("index.json")).unwrap();
         let repo = index.source_repo.clone().unwrap();
         for old in index.available_versions() {
+            // The scan compares them as semver and errors on anything else.
+            assert!(
+                Version::parse(&old, VersionStyle::Semver).is_ok(),
+                "{id} {old}"
+            );
             let bytes = std::fs::read(dir.join(format!("versions/{old}.json"))).unwrap();
             let file: Value = serde_json::from_slice(&bytes).unwrap();
             let methods = tier2_methods(&file, &old, "98.7.6").unwrap();

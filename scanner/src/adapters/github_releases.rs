@@ -206,14 +206,8 @@ impl GithubReleasesAdapter {
                 let release: Release = self
                     .api(&format!("/repos/{owner}/{repo}/releases/tags/{tag}"))
                     .await
-                    .map_err(|e| match e.downcast_ref::<StatusError>() {
-                        // The release exists (it was listed) but not under the
-                        // tag this tool's URLs use, say without the `v`.
-                        // Retrying can't help, so don't block other versions.
-                        Some(s) if s.status == reqwest::StatusCode::NOT_FOUND => {
-                            Refused(format!("GitHub has no release tagged {tag}")).into()
-                        }
-                        _ => e,
+                    .map_err(|e| {
+                        refuse_missing(e, || format!("GitHub has no release tagged {tag}"))
                     })?;
                 let release_url = format!(
                     "{}/{owner}/{repo}/releases/download/{tag}",
@@ -228,7 +222,14 @@ impl GithubReleasesAdapter {
                 return Err(Refused(format!("{} is not a release asset", method.url)).into());
             }
         };
-        let actual = self.downloader.sha256(&url).await?;
+        let actual = match self.downloader.sha256(&url).await {
+            // A listed asset that 404s is an outage; a source archive that
+            // does has no such tag.
+            Err(e) if asset.is_none() => {
+                return Err(refuse_missing(e, || format!("GitHub has no {path}")));
+            }
+            other => other?,
+        };
         for (source, stated) in statements {
             if stated != actual {
                 return Err(Refused(format!(
@@ -238,6 +239,16 @@ impl GithubReleasesAdapter {
             }
         }
         Ok(actual)
+    }
+}
+
+/// Turn a 404 into a refusal; leave any other error alone. The version was
+/// listed, so a 404 means it isn't under the tag this tool's URLs use, say for
+/// want of a `v`. Retrying can't help, so it must not block other versions.
+fn refuse_missing(e: anyhow::Error, reason: impl FnOnce() -> String) -> anyhow::Error {
+    match e.downcast_ref::<StatusError>() {
+        Some(s) if s.status == reqwest::StatusCode::NOT_FOUND => Refused(reason()).into(),
+        _ => e,
     }
 }
 

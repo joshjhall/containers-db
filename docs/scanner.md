@@ -291,8 +291,9 @@ run fails outright on any refusal.
 
 **An outage is not a refusal.** A timeout or HTTP error while vetting fails
 the whole tool, so the version is retried rather than skipped for good. The
-one exception is a 404 for the release's tag: upstream tagged it differently
-from the tool's URLs, retrying can't fix that, and so the version is refused.
+one exception is a 404 for the release's tag (for bats, its source archive):
+upstream tagged it differently from the tool's URLs, retrying can't fix that,
+and so the version is refused.
 
 Only `conform` catalogs pre-releases, since every conform release is an
 alpha. The adapter never moves `default_version`; that stays a reviewed

@@ -423,16 +423,48 @@ mod tests {
         assert!(manifest.failures[0].error.contains("hash mismatch"));
     }
 
+    /// Both halves reach the manifest. The template depends on a tool that
+    /// doesn't exist, so the plan fails its rule check. That failure naming
+    /// 1.2.0 shows the plan was applied, without needing git or ajv.
     #[tokio::test]
-    async fn a_refusal_fails_the_run_even_when_other_versions_apply() {
+    async fn a_refusal_does_not_stop_the_other_versions_being_applied() {
         let tmp = tier2_catalog();
+        let template = tmp.path().join("tools/demo/versions/1.0.0.json");
+        let mut broken: Value = serde_json::from_slice(&std::fs::read(&template).unwrap()).unwrap();
+        broken["install_methods"][0]["dependencies"] = json!([{ "tool": "ghost" }]);
+        std::fs::write(&template, broken.to_string()).unwrap();
         let stub = Stub {
             releases: vec!["1.1.0", "1.2.0"],
             refuse: vec!["1.1.0"],
             broken: None,
         };
-        let now = at(2026, 6, 1);
-        assert!(!scan_and_apply(tmp.path(), "demo", Arc::new(stub), Mode::DryRun, now).await);
+        let mut manifest = Manifest::new("abc".into());
+        let mode = Mode::Stage(&mut manifest);
+        let ok = scan_and_apply(tmp.path(), "demo", Arc::new(stub), mode, at(2026, 6, 1)).await;
+        assert!(!ok);
+        let [applied, refused] = manifest.failures.as_slice() else {
+            panic!("expected two failures, got {:?}", manifest.failures);
+        };
+        assert!(
+            applied.error.contains("ghost") && applied.error.contains("1.2.0"),
+            "{}",
+            applied.error
+        );
+        assert_eq!(
+            refused.error,
+            "refused 1 version(s):\ndemo 1.1.0 amd64: hash mismatch"
+        );
+    }
+
+    #[test]
+    fn newer_by_version_names_a_version_it_cannot_order() {
+        let index = ToolIndex {
+            raw: json!({ "available": [{ "version": "nightly" }] }),
+            ..make_index()
+        };
+        let err = newer_by_version(&index, &[]).unwrap_err().to_string();
+        let expected = format!("tool `{}`: version \"nightly\": ", index.id);
+        assert!(err.starts_with(&expected), "{err}");
     }
 
     #[tokio::test]

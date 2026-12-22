@@ -70,7 +70,7 @@ pub(crate) fn template_version(available: &[String], kind: &Kind, version: &str)
         Kind::Scan { .. } => generate::template_for(available, version),
         Kind::Backfill { .. } => available
             .iter()
-            .min_by_key(|v| generate::version_key(Some(v)))
+            .min_by_key(|v| generate::release_key(v))
             .cloned(),
     }
 }

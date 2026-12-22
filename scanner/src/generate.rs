@@ -18,7 +18,6 @@
 //! there is none.
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use containers_common::version::{Version, VersionStyle};
 use serde_json::{Value, json};
 
 use crate::activity::{ActivitySignals, Score};
@@ -141,7 +140,7 @@ pub fn update_index(
     }
     // A backfill adds versions older than every existing entry; a plain push
     // would list 1.82.0 after 1.99.0.
-    sort_by_version(available);
+    available.sort_by_cached_key(|e| e.get("version").and_then(Value::as_str).map(release_key));
 
     if let Some(dv) = default_version {
         let listed = available
@@ -173,29 +172,62 @@ pub fn update_index(
 /// to a different line (node 26's `libatomic`). With no shared segment it
 /// falls back to the newest overall. `None` only for an empty catalog.
 pub fn template_for(available: &[String], version: &str) -> Option<String> {
-    let target = version_key(Some(version));
+    let target = release_key(version).core;
     available
         .iter()
         .max_by_key(|v| {
-            let key = version_key(Some(v));
-            let shared = key.iter().zip(&target).take_while(|(a, b)| a == b).count();
+            let key = release_key(v);
+            let shared = key
+                .core
+                .iter()
+                .zip(&target)
+                .take_while(|(a, b)| a == b)
+                .count();
             (shared, key)
         })
         .cloned()
 }
 
-/// Sort `available[]` ascending. Semver order when every entry parses, so
-/// `0.1.0-alpha.33` lands before `0.1.0-beta.1` and `0.1.0`, which
-/// [`version_key`] can't tell; its order otherwise.
-fn sort_by_version(available: &mut [Value]) {
-    fn text(entry: &Value) -> Option<&str> {
-        entry.get("version").and_then(Value::as_str)
-    }
-    let semver = |e: &Value| Version::parse(text(e)?, VersionStyle::Semver).ok();
-    if available.iter().all(|e| semver(e).is_some()) {
-        available.sort_by_cached_key(semver);
-    } else {
-        available.sort_by_cached_key(|e| version_key(text(e)));
+/// Sort key for cataloged versions, pre-releases included: semver order, so
+/// `0.1.0-alpha.9` < `0.1.0-alpha.33` < `0.1.0-beta.1` < `0.1.0`. For a
+/// version without a `-` it is just [`version_key`]'s order.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct ReleaseKey {
+    /// The dotted part before any `-`.
+    pub(crate) core: Vec<u64>,
+    stage: Stage,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Stage {
+    Prerelease(Vec<Identifier>),
+    Release,
+}
+
+/// Declared in semver order: numeric identifiers sort below named ones.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Identifier {
+    Number(u64),
+    Name(String),
+}
+
+pub(crate) fn release_key(v: &str) -> ReleaseKey {
+    let (core, stage) = match v.split_once('-') {
+        None => (v, Stage::Release),
+        Some((core, pre)) => {
+            let identifier = |p: &str| match p.parse() {
+                Ok(n) => Identifier::Number(n),
+                Err(_) => Identifier::Name(p.to_string()),
+            };
+            (
+                core,
+                Stage::Prerelease(pre.split('.').map(identifier).collect()),
+            )
+        }
+    };
+    ReleaseKey {
+        core: version_key(Some(core)),
+        stage,
     }
 }
 
@@ -685,22 +717,47 @@ mod tests {
     }
 
     #[test]
-    fn sort_by_version_orders_prereleases_and_tolerates_odd_versions() {
-        let sorted = |versions: &[&str]| -> Vec<String> {
-            let mut v: Vec<Value> = versions.iter().map(|v| json!({ "version": v })).collect();
-            sort_by_version(&mut v);
-            v.iter()
-                .map(|e| e["version"].as_str().unwrap().into())
-                .collect()
-        };
-        assert_eq!(
-            sorted(&["0.1.0", "0.1.0-beta.1", "0.1.0-alpha.33", "0.1.0-alpha.9"]),
-            ["0.1.0-alpha.9", "0.1.0-alpha.33", "0.1.0-beta.1", "0.1.0"]
+    fn release_key_is_semver_order_and_numeric_order_without_a_prerelease() {
+        let ascending = [
+            "0.1.0-alpha",
+            "0.1.0-alpha.1",
+            "0.1.0-alpha.9",
+            "0.1.0-alpha.33",
+            "0.1.0-alpha.beta",
+            "0.1.0-beta.1",
+            "0.1.0",
+            "1.2.3.4",
+            "1.9.0",
+            "1.10.0",
+        ];
+        assert!(ascending.is_sorted_by(|a, b| release_key(a) < release_key(b)));
+    }
+
+    #[test]
+    fn update_index_lists_prereleases_before_their_release() {
+        let mut index = index_with(&["0.1.0-alpha.31"], "0.1.0-alpha.31");
+        let new = ["0.1.0", "0.1.0-beta.1", "0.1.0-alpha.33"].map(String::from);
+        let now = Utc::now();
+        update_index(
+            &mut index,
+            &new,
+            &Default::default(),
+            Score::Active,
+            7,
+            None,
+            now,
         );
-        // One entry semver can't read: numeric order for the whole list.
         assert_eq!(
-            sorted(&["1.10.0", "1.2.3.4", "1.9.0"]),
-            ["1.2.3.4", "1.9.0", "1.10.0"]
+            index.available_versions(),
+            ["0.1.0-alpha.31", "0.1.0-alpha.33", "0.1.0-beta.1", "0.1.0"]
         );
+    }
+
+    #[test]
+    fn template_for_ranks_a_release_above_its_prereleases() {
+        let available = ["0.1.0", "0.1.0-alpha.33"].map(String::from);
+        for version in ["0.1.1", "0.2.0-alpha.1"] {
+            assert_eq!(template_for(&available, version).as_deref(), Some("0.1.0"));
+        }
     }
 }
