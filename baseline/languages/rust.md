@@ -451,6 +451,7 @@ access) is not listed.
 | ------------------ | --------------------------------------------- | ---------------------------------- | --- |
 | Toolchain pin      | `1.99` in CI; no `rust-toolchain.toml`        | exact, in `rust-toolchain.toml`    | `core.md` § 4: an exact pin in one source |
 | rustfmt hook       | checks only                                   | fixes and re-stages                | `core.md` § 1: formatters auto-fix |
+| rustfmt call       | `cargo fmt`                                   | `rustfmt` on every tracked `*.rs`  | the hook passes staged files, and CI runs the same recipes |
 | clippy scope       | per staged crate in the hook; CI omits `--all-targets` | whole workspace with `--all-targets`, everywhere | the hook and CI run one recipe, and test code is linted |
 | `--locked`         | not passed                                    | clippy, tests and cargo-deny       | CI must not resolve versions the lockfile does not name |
 | Missing cargo      | hook prints a rebuild hint, then fails        | hook fails                         | the hint is about containers' own image |

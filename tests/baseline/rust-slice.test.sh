@@ -6,6 +6,8 @@
 #
 #   - the toolchain, MSRV, edition and cargo-deny versions agree everywhere the
 #     slice writes them;
+#   - the lint levels, rustfmt settings and cargo-deny policy are the expected
+#     ones;
 #   - the hooks are exactly the expected ones, so no cargo, clippy or rustfmt
 #     hook gains a skip guard and no glob loses a file that changes the result;
 #   - each member crate opts in to the workspace's lints, edition and MSRV;
@@ -173,7 +175,7 @@ EOF
 # which stage, so a dropped recipe, an unpinned install, a floating action or an
 # added `|| true` is a problem. pin_problems checks the image tags.
 ci_problems() {
-    local platform n job want got key
+    local platform n job want got key keys
     for platform in GitHub GitLab; do
         n=1
         [ "$platform" = GitHub ] || n=2
@@ -214,10 +216,41 @@ EOF
         differs "$platform" "$want" "$got"
         # Only these keys are allowed: any other (if, rules, allow_failure,
         # before_script, ...) could skip a check or let it fail.
-        yq -r '(.[] | keys | .[] | select(test("^(runs-on|steps|stage|image|script)$") | not)),
-          (.[].steps // [] | .[] | keys | .[] | select(test("^(uses|name|run)$") | not))' "$WORKDIR/ci.yml" |
-            while IFS= read -r key; do command printf '%s has an unexpected key: %s\n' "$platform" "$key"; done
+        # yq fails on an entry that is not a map, and that is a problem as well.
+        keys="$(yq -r '(.[] | keys | .[] | select(test("^(runs-on|steps|stage|image|script)$") | not)),
+          (.[].steps // [] | .[] | keys | .[] | select(test("^(uses|name|run)$") | not))' "$WORKDIR/ci.yml" 2>/dev/null)" ||
+            command printf '%s has an entry that is not a job\n' "$platform"
+        while IFS= read -r key; do
+            [ -z "$key" ] || command printf '%s has an unexpected key: %s\n' "$platform" "$key"
+        done <<<"$keys"
     done
+}
+
+# config_problems <slice-file> — compares the policy values whole. The versions
+# and editions are left out, because pin_problems compares those.
+config_problems() {
+    local want got label
+    want="$(
+        command cat <<'EOF'
+Cargo.toml lints {"rust":{"unsafe_code":"forbid"},"clippy":{"all":"warn","pedantic":"warn","nursery":"warn"}}
+.rustfmt.toml {"max_width":100,"tab_spaces":4,"use_small_heuristics":"Max"}
+deny.toml graph {"all-features":true}
+deny.toml output {"feature-depth":1}
+deny.toml advisories {"version":2,"yanked":"deny","ignore":[]}
+deny.toml licenses {"version":2,"allow":["MIT","Apache-2.0","Apache-2.0 WITH LLVM-exception","BSD-2-Clause","BSD-3-Clause","ISC","Unicode-3.0","Zlib"],"confidence-threshold":0.8,"exceptions":[]}
+deny.toml bans {"multiple-versions":"warn","wildcards":"deny","allow-wildcard-paths":true,"highlight":"all","workspace-default-features":"allow","external-default-features":"allow","allow":[],"deny":[],"skip":[],"skip-tree":[]}
+deny.toml sources {"unknown-registry":"deny","unknown-git":"deny","allow-registry":["https://github.com/rust-lang/crates.io-index"],"allow-git":[]}
+EOF
+    )"
+    for label in Cargo.toml .rustfmt.toml deny.toml; do
+        fence_after_label "$label" "$1" >"$WORKDIR/$label"
+    done
+    got="$(
+        yq -p toml -o yaml '"Cargo.toml lints " + (.workspace.lints | to_json(0))' "$WORKDIR/Cargo.toml"
+        yq -p toml -o yaml 'del(.edition) | ".rustfmt.toml " + (. | to_json(0))' "$WORKDIR/.rustfmt.toml"
+        yq -p toml -o yaml 'to_entries[] | "deny.toml " + .key + " " + (.value | to_json(0))' "$WORKDIR/deny.toml"
+    )"
+    differs config "$want" "$got"
 }
 
 # member_problems <slice-file> — a member crate without these lines silently
@@ -334,6 +367,11 @@ test_slice_layering() {
     assert_output_empty "$(layering_problems "$SLICE")" "The hooks and recipes pass hook-just-gate.sh"
 }
 
+test_slice_config() {
+    have_tools || return 0
+    assert_output_empty "$(config_problems "$SLICE")" "The policy values are the expected ones"
+}
+
 test_slice_member() {
     have_tools || return 0
     assert_output_empty "$(member_problems "$SLICE")" "Member crates inherit the workspace's settings"
@@ -410,6 +448,7 @@ test_fixture_ci() {
     broken ci_problems '  stage: security' $'  stage: security\n  rules: []' 'GitLab has an unexpected key: rules'
     broken ci_problems $'rust-security:\n' $'rust-security:\n  if: false\n' 'GitHub has an unexpected key: if'
     broken ci_problems '    - run: just test' $'    - run: just test\n      continue-on-error: true' 'GitHub has an unexpected key: continue-on-error'
+    broken ci_problems $'rust-lint:\n  stage: lint' $'x: oops\nrust-lint:\n  allow_failure: true\n  stage: lint' 'GitLab has an entry that is not a job'
     broken ci_problems 'actions/checkout@<40-char-sha>' 'actions/checkout@main' 'GitHub: +rust-lint: uses actions/checkout@main'
     broken ci_problems '    - run: just test' $'    - uses: some/action@main\n    - run: just test' 'GitHub: +rust-test: uses some/action@main'
     broken ci_problems $'    - uses: actions/checkout@<40-char-sha> # vX.Y.Z\n    - run: bash bin/install-tools.sh' \
@@ -419,6 +458,15 @@ test_fixture_ci() {
     broken ci_problems '    - run: just test' '    - run: just test || true' 'GitHub: +rust-test: just test || true'
     broken ci_problems '    - just deny-rs' '    - command -v cargo-deny && just deny-rs' 'GitLab: -rust-security: just deny-rs'
     broken ci_problems '"cargo-deny@$deny_version"' 'cargo-deny' 'GitHub: +rust-security: cargo install --locked cargo-deny'
+}
+
+test_fixture_config() {
+    have_tools || return 0
+    broken config_problems 'unsafe_code = "forbid"' 'unsafe_code = "warn"' 'config: -Cargo.toml lints'
+    broken config_problems $'nursery = "warn"\n' '' 'config: -Cargo.toml lints'
+    broken config_problems 'max_width = 100' 'max_width = 80' 'config: -.rustfmt.toml'
+    broken config_problems 'yanked = "deny"' 'yanked = "warn"' 'config: -deny.toml advisories'
+    broken config_problems 'unknown-git = "deny"' 'unknown-git = "allow"' 'config: -deny.toml sources'
 }
 
 test_fixture_member() {
@@ -463,12 +511,14 @@ run_test test_slice_pins "Versions agree across the table, config blocks, recipe
 run_test test_slice_hooks "The toolchain's hooks are unguarded and cargo-deny's is guarded"
 run_test test_slice_ci "GitHub and GitLab jobs run every recipe, unguarded"
 run_test test_slice_layering "The hooks and recipes pass the hook-just gate"
+run_test test_slice_config "The lint levels, rustfmt settings and cargo-deny policy are as expected"
 run_test test_slice_member "Member crates inherit the workspace's lints, edition and MSRV"
 run_test test_slice_recipes "The recipes call rustfmt and cargo with the right arguments"
 run_test test_slice_blocks_parse "The config blocks parse"
 run_test test_fixture_pins "Fixture: each version mismatch is reported"
 run_test test_fixture_hooks "Fixture: a wrong guard, glob or missing hook is reported"
 run_test test_fixture_ci "Fixture: a missing or skippable CI check is reported"
+run_test test_fixture_config "Fixture: a weakened policy value is reported"
 run_test test_fixture_member "Fixture: a member crate that inherits nothing is reported"
 run_test test_fixture_recipes "Fixture: a recipe with the wrong arguments is reported"
 run_test test_fixture_parse "Fixture: a missing or malformed block is reported"
