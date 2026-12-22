@@ -452,6 +452,8 @@ mod tests {
     fn is_manifest_matches_sha256_manifests_only() {
         for name in [
             "SHA256SUMS",
+            "sha256sums.txt",
+            "checksums.txt",
             "SHASUMS256.txt",
             "sha256sum.txt",
             "sha256.sum",
