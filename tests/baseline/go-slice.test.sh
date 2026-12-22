@@ -13,7 +13,8 @@
 #     the pinned Go, and lint-go refuses a golangci-lint that is not the pin;
 #   - the test selector's command picks the packages that reach the changed one;
 #   - both CI platforms run exactly the expected commands, with nothing allowed
-#     to fail or be skipped;
+#     to fail or be skipped, and each job installs only the tool it uses;
+#   - the cache snippets are the expected ones, and GitLab's keeps core's cache;
 #   - the hooks and recipes pass hook-just-gate.sh when added to a rendered
 #     justfile.
 #
@@ -149,9 +150,9 @@ ci_problems() {
             n=1
             want="$(
                 command cat <<'EOF'
-go-lint {"runs-on":"ubuntu-24.04","steps":[{"uses":"actions/checkout@<40-char-sha>"},{"run":"bash bin/install-tools.sh"},{"run":"just install-go-tools"},{"run":"just fmt-go-check"},{"run":"just lint-go"}]}
+go-lint {"runs-on":"ubuntu-24.04","steps":[{"uses":"actions/checkout@<40-char-sha>"},{"run":"bash bin/install-tools.sh"},{"run":"just install-golangci-lint"},{"run":"just fmt-go-check"},{"run":"just lint-go"}]}
 go-test {"runs-on":"ubuntu-24.04","steps":[{"uses":"actions/checkout@<40-char-sha>"},{"run":"bash bin/install-tools.sh"},{"run":"just test"}]}
-go-security {"runs-on":"ubuntu-24.04","steps":[{"uses":"actions/checkout@<40-char-sha>"},{"run":"bash bin/install-tools.sh"},{"run":"just install-go-tools"},{"run":"just audit-go"}]}
+go-security {"runs-on":"ubuntu-24.04","steps":[{"uses":"actions/checkout@<40-char-sha>"},{"run":"bash bin/install-tools.sh"},{"run":"just install-govulncheck"},{"run":"just audit-go"}]}
 EOF
             )"
         else
@@ -159,9 +160,9 @@ EOF
             n=2
             want="$(
                 command cat <<'EOF'
-go-lint {"stage":"lint","script":["just install-go-tools","just fmt-go-check","just lint-go"]}
+go-lint {"stage":"lint","script":["just install-golangci-lint","just fmt-go-check","just lint-go"]}
 go-test {"stage":"test","script":["just test"]}
-go-security {"stage":"security","script":["just install-go-tools","just audit-go"]}
+go-security {"stage":"security","script":["just install-govulncheck","just audit-go"]}
 EOF
             )"
         fi
@@ -169,6 +170,36 @@ EOF
         differs "$platform" "$want" \
             "$(yq -r 'del(.[].image) | to_entries[] | .key + " " + (.value | to_json(0))' "$WORKDIR/ci.yml")"
     done
+}
+
+# cache_problems <slice-file> — compares both cache snippets whole, and the entry
+# GitLab's repeats from core with the one the template renders.
+cache_problems() {
+    local yml="$WORKDIR/cache.yml"
+    section_yaml "CI job" 3 "$1" >"$yml"
+    differs "GitHub cache" "$(
+        command cat <<'EOF'
+keys: uses with
+uses: actions/cache@<40-char-sha>
+path: ~/go/pkg/mod ~/.cache/go-build
+key: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('go.mod', 'go.sum', 'justfile') }}
+restore-keys: go-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+EOF
+    )" "$(yq -r '.[] | (
+      "keys: " + (keys | join(" ")),
+      "uses: " + .uses,
+      (.with | to_entries[] | .key + ": " + (.value | trim | split("\n") | join(" "))))' "$yml")"
+
+    section_yaml "CI job" 4 "$1" >"$yml"
+    differs "GitLab cache" "$(
+        command cat <<'EOF'
+.go-cache.variables {"GOMODCACHE":"$CI_PROJECT_DIR/.go-cache/mod","GOCACHE":"$CI_PROJECT_DIR/.go-cache/build"}
+.go-cache.cache [{"key":{"files":["tools.versions","tools.sha256"]},"paths":[".tools-cache/"]},{"key":{"files":["go.mod","go.sum"],"prefix":"$CI_JOB_NAME"},"paths":[".go-cache/"]}]
+EOF
+    )" "$(yq -r 'to_entries[] | .key as $j | .value | to_entries[] | $j + "." + .key + " " + (.value | to_json(0))' "$yml")"
+    same "core's cache entry" \
+        "$(yq -r '.default.cache | to_json(0)' "$REPO_ROOT/baseline/templates/core/ci/gitlab-ci.yml.tmpl")" \
+        "$(yq -r '.[".go-cache"].cache[0] | to_json(0)' "$yml")"
 }
 
 # recipe_problems <slice-file> — runs every recipe and tests/run.sh in a scratch
@@ -262,27 +293,32 @@ EOF
     same "lint-go with another golangci-lint" "just lint-go failed" \
         "$(STUB_LINT_VERSION="${lint}0" recipe_run "$dir" lint-go)"
     same audit-go "$go govulncheck[./...]" "$(recipe_run "$dir" audit-go)"
+    # Each install recipe installs only its own tool. Without TOOLS_BIN the tools
+    # go to core's default directory.
+    lint="[github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$lint]"
+    vuln="[golang.org/x/vuln/cmd/govulncheck@v$vuln]"
     out="$go GOBIN=$TOOLS_BIN go[install]"
-    same install-go-tools \
-        "${out}[github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$lint]${out}[golang.org/x/vuln/cmd/govulncheck@v$vuln]" \
-        "$(recipe_run "$dir" install-go-tools)"
-    # Without TOOLS_BIN the tools go to core's default directory.
+    same install-golangci-lint "$out$lint" "$(recipe_run "$dir" install-golangci-lint)"
+    same install-govulncheck "$out$vuln" "$(recipe_run "$dir" install-govulncheck)"
+    same install-go-tools "$out$lint$out$vuln" "$(recipe_run "$dir" install-go-tools)"
+    # A failure of either one must reach the caller.
+    same "install-go-tools when only golangci-lint fails" "just install-go-tools failed$out$lint" \
+        "$(STUB_EXIT=1 STUB_ONLY=golangci-lint recipe_run "$dir" install-go-tools)"
+    same "install-go-tools when only govulncheck fails" "just install-go-tools failed$out$lint$out$vuln" \
+        "$(STUB_EXIT=1 STUB_ONLY=govulncheck recipe_run "$dir" install-go-tools)"
     out="$go GOBIN=$dir/home/.local/bin go[install]"
-    same "install-go-tools without TOOLS_BIN" \
-        "${out}[github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$lint]${out}[golang.org/x/vuln/cmd/govulncheck@v$vuln]" \
-        "$(unset TOOLS_BIN && HOME="$dir/home" recipe_run "$dir" install-go-tools)"
+    same "install-golangci-lint without TOOLS_BIN" "$out$lint" \
+        "$(unset TOOLS_BIN && HOME="$dir/home" recipe_run "$dir" install-golangci-lint)"
+    same "install-govulncheck without TOOLS_BIN" "$out$vuln" \
+        "$(unset TOOLS_BIN && HOME="$dir/home" recipe_run "$dir" install-govulncheck)"
     same tests/run.sh "$go go[test][./...]" "$(recipe_run "$dir" test)"
     same "tests/run.sh with arguments" "$go go[test][-race][./a b]" "$(recipe_run "$dir" test -race "./a b")"
-    for recipe in fmt-go fmt-go-check lint-go audit-go install-go-tools test; do
+    for recipe in fmt-go fmt-go-check lint-go audit-go install-golangci-lint install-govulncheck install-go-tools test; do
         case "$(STUB_EXIT=1 recipe_run "$dir" "$recipe")" in
             "just $recipe failed"*) ;;
             *) command printf '%s passes when its tool fails\n' "$recipe" ;;
         esac
     done
-    # The second install must not hide that the first one failed.
-    same "install-go-tools when only golangci-lint fails" \
-        "just install-go-tools failed$go GOBIN=$TOOLS_BIN go[install][github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v$lint]" \
-        "$(STUB_EXIT=1 STUB_ONLY=golangci-lint recipe_run "$dir" install-go-tools)"
     # `go mod tidy` drops a toolchain line equal to the go line.
     command printf 'module m\n\ngo 1.2.3\n' >"$dir/repo/go.mod"
     same "go.mod without a toolchain line" "go1.2.3 govulncheck[./...]" "$(recipe_run "$dir" audit-go)"
@@ -345,7 +381,7 @@ layering_problems() {
 test_slice() {
     have_tools || return 0
     local check
-    for check in pin config hook ci recipe selector_command layering; do
+    for check in pin config hook ci cache recipe selector_command layering; do
         assert_output_empty "$("${check}_problems" "$SLICE")" "go.md has no $check problems"
     done
 }
@@ -404,6 +440,27 @@ test_fixture_ci() {
     broken ci_problems $'    - just lint-go\n' '' 'GitLab: -go-lint'
     broken ci_problems '  stage: security' $'  stage: security\n  allow_failure: true' 'GitLab: +go-security'
     broken ci_problems '  stage: security' '  stage: test' 'GitLab: +go-security'
+    # `- run: just` is GitHub's form and `    - just` GitLab's.
+    broken ci_problems $'    - run: just install-golangci-lint\n' $'    - run: just install-go-tools\n' 'GitHub: +go-lint'
+    broken ci_problems '    - run: just install-govulncheck' '    - run: just install-go-tools' 'GitHub: +go-security'
+    broken ci_problems '    - just install-golangci-lint' '    - just install-go-tools' 'GitLab: +go-lint'
+    broken ci_problems '    - just install-govulncheck' '    - just install-go-tools' 'GitLab: +go-security'
+}
+
+test_fixture_cache() {
+    have_tools || return 0
+    broken cache_problems 'actions/cache@<40-char-sha>' 'actions/cache@main' 'GitHub cache: +uses: actions/cache@main'
+    broken cache_problems $'      ~/go/pkg/mod\n' '' 'GitHub cache: -path:'
+    broken cache_problems $'      ~/.cache/go-build\n' '' 'GitHub cache: -path:'
+    broken cache_problems ", 'justfile')" ')' 'GitHub cache: -key:'
+    broken cache_problems '-${{ github.job }}-${{ hashFiles' '-${{ hashFiles' 'GitHub cache: -key:'
+    broken cache_problems $'${{ github.job }}-\n' $'\n' 'GitHub cache: -restore-keys:'
+    broken cache_problems '$CI_PROJECT_DIR/.go-cache/mod' '$CI_PROJECT_DIR/go-cache/mod' 'GitLab cache: -.go-cache.variables'
+    broken cache_problems $'    GOCACHE: $CI_PROJECT_DIR/.go-cache/build\n' '' 'GitLab cache: -.go-cache.variables'
+    broken cache_problems '[go.mod, go.sum]' '[go.mod]' 'GitLab cache: -.go-cache.cache'
+    broken cache_problems $'        prefix: $CI_JOB_NAME\n' '' 'GitLab cache: -.go-cache.cache'
+    broken cache_problems '[tools.versions, tools.sha256]' '[tools.versions]' "core's cache entry: want"
+    broken cache_problems $'    - key:\n        files: [tools.versions, tools.sha256]\n      paths: [.tools-cache/]\n' '' "core's cache entry: want"
 }
 
 test_fixture_recipes() {
@@ -433,10 +490,20 @@ test_fixture_recipes() {
     broken recipe_problems $'        exit 1\n    fi\n    golangci-lint' $'    fi\n    golangci-lint' 'lint-go with another golangci-lint: want'
     broken recipe_problems 'golangci-lint run ./...' 'golangci-lint run ./... || true' 'lint-go passes when its tool fails'
     broken recipe_problems '    govulncheck ./...' '    -govulncheck ./...' 'audit-go passes when its tool fails'
-    broken recipe_problems 'govulncheck@v{{ govulncheck_version }}' 'govulncheck@latest' 'install-go-tools: want'
-    broken recipe_problems 'export GOBIN="${TOOLS_BIN:-$HOME/.local/bin}"' 'export GOBIN="$HOME/bin"' 'install-go-tools: want'
-    broken recipe_problems '${TOOLS_BIN:-$HOME/.local/bin}' '${TOOLS_BIN:-$HOME/bin}' 'install-go-tools without TOOLS_BIN: want'
-    broken recipe_problems $'set -euo pipefail\n    export GOBIN' 'export GOBIN' 'install-go-tools when only golangci-lint fails: want'
+    broken recipe_problems 'golangci-lint@v{{ golangci_lint_version }}' 'golangci-lint@latest' 'install-golangci-lint: want'
+    broken recipe_problems 'govulncheck@v{{ govulncheck_version }}' 'govulncheck@latest' 'install-govulncheck: want'
+    broken recipe_problems 'install-go-tools: install-golangci-lint install-govulncheck' 'install-go-tools: install-golangci-lint' 'install-go-tools: want'
+    broken recipe_problems 'install-go-tools: install-golangci-lint install-govulncheck' 'install-go-tools: install-govulncheck' 'install-go-tools: want'
+    for at in install-golangci-lint install-govulncheck; do
+        broken recipe_problems "$at:"$'\n    GOBIN="${TOOLS_BIN:-$HOME/.local/bin}"' "$at:"$'\n    GOBIN="$HOME/bin"' "$at: want"
+        broken recipe_problems "$at:"$'\n    GOBIN="${TOOLS_BIN:-$HOME/.local/bin}"' "$at:"$'\n    GOBIN="${TOOLS_BIN:-$HOME/bin}"' "$at without TOOLS_BIN: want"
+        # A leading `-` makes just ignore the failure.
+        broken recipe_problems "$at:"$'\n    GOBIN' "$at:"$'\n    -GOBIN' "$at passes when its tool fails"
+        broken recipe_problems "$at:"$'\n    GOBIN' "$at:"$'\n    -GOBIN' "install-go-tools when only ${at#install-} fails: want"
+    done
+    # Installing the other tool as well is what the separate recipes prevent.
+    broken recipe_problems $'\ninstall-golangci-lint:' $'\ninstall-golangci-lint: install-govulncheck' 'install-golangci-lint: want'
+    broken recipe_problems $'\ninstall-govulncheck:' $'\ninstall-govulncheck: install-golangci-lint' 'install-govulncheck: want'
     broken recipe_problems '|| set -- ./...' '|| :' 'tests/run.sh: want'
     broken recipe_problems 'go test "$@"' 'go test ./...' 'tests/run.sh with arguments: want'
     broken recipe_problems 'go test "$@"' 'go test "$@" || true' 'test passes when its tool fails'
@@ -464,6 +531,7 @@ run_test test_fixture_pins "Fixture: each version mismatch is reported"
 run_test test_fixture_config "Fixture: a weakened lint config is reported"
 run_test test_fixture_hooks "Fixture: a wrong guard, glob or stage is reported"
 run_test test_fixture_ci "Fixture: a weakened or skippable CI job is reported"
+run_test test_fixture_cache "Fixture: a cache that misses a directory or a key file is reported"
 run_test test_fixture_recipes "Fixture: a recipe with the wrong arguments is reported"
 run_test test_fixture_selector "Fixture: a selector command that picks the wrong packages is reported"
 run_test test_fixture_layering "Fixture: a hook that bypasses just is reported"
