@@ -9,9 +9,11 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 use super::plan::{
-    Activity, Kind, Manifest, Plan, StagedFile, check_additive, check_known_tool, check_rerender,
+    Activity, Kind, Manifest, Plan, StagedFile, check_additive, check_known_tool, check_pins,
+    check_rerender,
 };
 use crate::adapter::{ToolIndex, UpstreamVersion};
+use crate::pin::{self, MethodPins, Pins};
 use crate::pr::{Delivery, PrRequest};
 use crate::{Outcome, RunArgs, generate, outcome, pr, validate, which_ajv};
 
@@ -62,7 +64,7 @@ pub(crate) fn staged_files(
 /// ([`generate::template_for`]), so a backport to an older line does not
 /// inherit the newest line's dependencies; for a backfill, the oldest
 /// (whose support matrix best describes older releases).
-fn template_version(available: &[String], kind: &Kind, version: &str) -> Option<String> {
+pub(crate) fn template_version(available: &[String], kind: &Kind, version: &str) -> Option<String> {
     match kind {
         Kind::Scan { .. } => generate::template_for(available, version),
         Kind::Backfill { .. } => available
@@ -72,7 +74,7 @@ fn template_version(available: &[String], kind: &Kind, version: &str) -> Option<
     }
 }
 
-fn read_template(tool_dir: &Path, version: &str) -> Result<Value> {
+pub(crate) fn read_template(tool_dir: &Path, version: &str) -> Result<Value> {
     let path = tool_dir.join("versions").join(format!("{version}.json"));
     let bytes = std::fs::read(&path)
         .map_err(|e| anyhow::anyhow!("reading template {}: {e}", path.display()))?;
@@ -90,6 +92,7 @@ pub(crate) fn render_files(
     tool_id: &str,
     kind: &Kind,
     releases: &[UpstreamVersion],
+    pins: &Pins,
     activity: &Activity,
     now: DateTime<Utc>,
 ) -> Result<Vec<StagedFile>> {
@@ -111,11 +114,16 @@ pub(crate) fn render_files(
             templates.insert(from.clone(), template);
         }
         let template = &templates[&from];
+        let mut rendered = generate::render_version(template, &from, nv, now);
+        let no_pins = MethodPins::new();
+        let version_pins = pins.get(&nv.version).unwrap_or(&no_pins);
+        generate::apply_pins(&mut rendered, &from, &nv.version, version_pins)
+            .with_context(|| format!("rendering {tool_id} {}", nv.version))?;
         generated.push((
             tool_dir
                 .join("versions")
                 .join(format!("{}.json", nv.version)),
-            generate::render_version(template, &from, nv, now),
+            rendered,
         ));
     }
     let versions: Vec<String> = releases.iter().map(|r| r.version.clone()).collect();
@@ -282,9 +290,21 @@ pub(crate) fn deliver_plan(
     plan: &Plan,
     deliver: impl FnOnce(&PrRequest) -> Result<Delivery>,
 ) -> Result<Outcome> {
+    deliver_plan_with(repo_root, plan, pin::blocking_hasher(), deliver)
+}
+
+/// [`deliver_plan`] with the artifact download injected: `hash_of` returns
+/// the sha256 of the bytes a URL serves.
+pub(crate) fn deliver_plan_with(
+    repo_root: &Path,
+    plan: &Plan,
+    hash_of: impl FnMut(&str) -> Result<String>,
+    deliver: impl FnOnce(&PrRequest) -> Result<Delivery>,
+) -> Result<Outcome> {
     plan.check()?;
     check_additive(repo_root, plan)?;
     check_rerender(repo_root, plan)?;
+    check_pins(plan, hash_of)?;
     let source_repo = match write_and_gate(repo_root, plan, Schemas::Skip) {
         Ok(source_repo) => source_repo,
         Err(e) => {
@@ -459,6 +479,7 @@ mod tests {
             "demo",
             &kind,
             &[release("26.12.2"), release("22.23.5"), release("26.13.0")],
+            &Pins::new(),
             &activity,
             now,
         )
@@ -488,12 +509,22 @@ mod tests {
     /// A scan plan for `demo` whose files are what `activity` renders.
     fn demo_plan(root: &Path, activity: Activity) -> Plan {
         let releases = vec![release("26.12.2")];
-        let files = render_files(root, "demo", &scan_kind(), &releases, &activity, now()).unwrap();
+        let files = render_files(
+            root,
+            "demo",
+            &scan_kind(),
+            &releases,
+            &Pins::new(),
+            &activity,
+            now(),
+        )
+        .unwrap();
         Plan {
             tool_id: "demo".into(),
             kind: scan_kind(),
             new_versions: vec!["26.12.2".into()],
             releases,
+            pins: Pins::new(),
             now: now(),
             activity,
             files,
@@ -550,6 +581,7 @@ mod tests {
             "demo",
             &scan_kind(),
             &[release("22.23.5")],
+            &Pins::new(),
             &crate::stage::plan::tests::activity(),
             now(),
         )
@@ -571,6 +603,7 @@ mod tests {
             "demo",
             &scan_kind(),
             &[release("22.23.5")],
+            &Pins::new(),
             &crate::stage::plan::tests::activity(),
             now(),
         )
@@ -595,6 +628,7 @@ mod tests {
             "demo",
             &kind,
             &[release("20.0.0")],
+            &Pins::new(),
             &crate::stage::plan::tests::activity(),
             now,
         )

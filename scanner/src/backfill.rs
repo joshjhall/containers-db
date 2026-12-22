@@ -8,11 +8,12 @@ use chrono::{DateTime, Utc};
 use crate::Scanned;
 use crate::activity::compute_tier;
 use crate::adapter::{Adapter, ToolIndex, UpstreamVersion};
+use crate::pin;
 use crate::stage::{self, Activity, Kind, Plan};
 
 /// `scanner backfill`: add releases older than the catalog's oldest entry.
 ///
-/// Mirrors [`crate::scan_one`]: builds the [`Plan`] the caller's mode then
+/// Mirrors [`crate::scan::scan_one`]: builds the [`Plan`] the caller's mode then
 /// writes, validates, and delivers. The selection is [`select_backfill`]
 /// (explicit floor, below the oldest entry) and the template is the
 /// *oldest* entry, whose support matrix and install methods are the
@@ -46,6 +47,11 @@ pub(crate) async fn backfill_one(
     let kind = Kind::Backfill {
         from: from.to_string(),
     };
+    let vetted = pin::vet(repo_root, &index, &kind, adapter.as_ref(), picked).await?;
+    // Run by hand, so a refused version is an error to act on, not a gap to
+    // file and move past.
+    anyhow::ensure!(vetted.rejected.is_empty(), "{}", vetted.rejection_text());
+    let (picked, pins) = (vetted.releases, vetted.pins);
     // A backfill adds only versions older than the catalog's oldest, so it
     // never moves the default.
     let activity = Activity {
@@ -54,12 +60,13 @@ pub(crate) async fn backfill_one(
         signals: result.signals,
         default_version: None,
     };
-    let files = stage::render_files(repo_root, tool_id, &kind, &picked, &activity, now)?;
+    let files = stage::render_files(repo_root, tool_id, &kind, &picked, &pins, &activity, now)?;
     Ok(Scanned::Plan(Box::new(Plan {
         tool_id: tool_id.to_string(),
         kind,
         new_versions: picked.iter().map(|v| v.version.clone()).collect(),
         releases: picked,
+        pins,
         now,
         activity,
         files,

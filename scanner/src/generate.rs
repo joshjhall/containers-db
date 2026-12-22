@@ -10,21 +10,19 @@
 //! in the rustup invocation, without forcing those callsites to use a
 //! template placeholder.
 //!
-//! Why we don't fetch checksums: no install_method stores a checksum
-//! in-file. tools/rust/ uses Tier 3 (`checksum_url_template`), where the
-//! sha256 lives at the publisher and is fetched at install time. tools/node/
-//! and tools/go/ use Tier 1 (`algorithm: "gpg"` + `gpg_keyring` +
-//! `signature_url_template`); the keyring path and URL templates are
-//! version-agnostic, so those blocks carry forward unchanged through the
-//! template clone. Tier 2 (pinned checksum stored in-file) is not yet
-//! exercised by any tool; when it lands, this module gains a checksum-fetch
-//! step gated on `verification.tier == 2`.
+//! Checksums: Tier 3 (rust) names a publisher URL read at install time, and
+//! Tier 1 (node, go) a keyring and signature URL. Both are version-agnostic,
+//! so they carry forward through the template clone. Tier 2 pins the sha256
+//! in the file, where the template's value belongs to another release:
+//! [`apply_pins`] replaces it with one [`crate::pin`] vetted, and fails if
+//! there is none.
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 
 use crate::activity::{ActivitySignals, Score};
 use crate::adapter::{ToolIndex, UpstreamVersion};
+use crate::pin::{MethodPins, is_sha256, tier2_methods};
 
 /// Build a new `versions/<v>.json` JSON value from `template` (the most
 /// recent existing version file for the same tool) and the upstream
@@ -63,6 +61,34 @@ pub fn render_version(
     // tolerant of template variations.
     rewrite_string_matches(&mut out, old_version, &new.version);
     out
+}
+
+/// Point every Tier 2 install method of a rendered version file at
+/// `version`'s artifact and its vetted sha256. `pins` must name exactly the
+/// file's Tier 2 methods: a missing pin would otherwise leave the template's
+/// checksum on a new release. A file without Tier 2 methods is untouched.
+pub fn apply_pins(
+    file: &mut Value,
+    old_version: &str,
+    version: &str,
+    pins: &MethodPins,
+) -> anyhow::Result<()> {
+    let methods = tier2_methods(file, old_version, version)?;
+    if let Some(extra) = pins.keys().find(|k| !methods.iter().any(|m| m.name == **k)) {
+        anyhow::bail!("pin for {extra:?}, which is not a Tier 2 install method");
+    }
+    for method in methods {
+        let sha256 = pins
+            .get(&method.name)
+            .filter(|h| is_sha256(h))
+            .ok_or_else(|| {
+                anyhow::anyhow!("no vetted sha256 for Tier 2 method {:?}", method.name)
+            })?;
+        let target = &mut file["install_methods"][method.position];
+        target["source_url_template"] = method.url_template.into();
+        target["verification"]["pinned_checksum"] = sha256.as_str().into();
+    }
+    Ok(())
 }
 
 /// Mutate `index.raw` in place: add new versions to `available[]`, keep it
@@ -591,5 +617,54 @@ mod tests {
         assert_eq!(v["substr"], "version 1.95.0 released");
         assert_eq!(v["nested"][0], "1.96.0");
         assert_eq!(v["nested"][1], "unrelated");
+    }
+
+    fn tier2_file() -> Value {
+        json!({ "install_methods": [
+            { "name": "amd", "platform": { "arch": ["amd64"] },
+              "source_url_template": "https://x/v1.0.0/t-1.0.0.gz",
+              "verification": { "tier": 2, "algorithm": "sha256", "pinned_checksum": "0ld" } },
+            { "name": "other", "source_url_template": "https://x/1.0.0",
+              "verification": { "tier": 3 } },
+        ]})
+    }
+
+    #[test]
+    fn apply_pins_moves_the_url_and_replaces_the_checksum() {
+        let mut file = tier2_file();
+        let pins = MethodPins::from([("amd".to_string(), "a".repeat(64))]);
+        apply_pins(&mut file, "1.0.0", "1.1.0", &pins).unwrap();
+        let amd = &file["install_methods"][0];
+        assert_eq!(amd["source_url_template"], "https://x/v1.1.0/t-1.1.0.gz");
+        assert_eq!(amd["verification"]["pinned_checksum"], "a".repeat(64));
+        // Only Tier 2 methods are touched.
+        assert_eq!(
+            file["install_methods"][1],
+            tier2_file()["install_methods"][1]
+        );
+    }
+
+    #[test]
+    fn apply_pins_never_leaves_the_templates_checksum() {
+        let good = "a".repeat(64);
+        for (pins, want) in [
+            (MethodPins::new(), "no vetted sha256"),
+            (
+                MethodPins::from([("amd".to_string(), "A".repeat(64))]),
+                "no vetted sha256",
+            ),
+            (
+                MethodPins::from([
+                    ("amd".to_string(), good.clone()),
+                    ("other".to_string(), good.clone()),
+                ]),
+                "not a Tier 2 install method",
+            ),
+        ] {
+            let mut file = tier2_file();
+            let err = apply_pins(&mut file, "1.0.0", "1.1.0", &pins).unwrap_err();
+            assert!(err.to_string().contains(want), "want {want:?}, got {err}");
+            assert_eq!(file, tier2_file());
+        }
     }
 }

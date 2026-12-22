@@ -11,6 +11,8 @@ use serde_json::Value;
 use super::deliver::render_files;
 use crate::activity::{ActivitySignals, Score};
 use crate::adapter::UpstreamVersion;
+use crate::adapters::github_releases;
+use crate::pin::{self, Pins};
 use crate::pr;
 
 /// Manifest format version; [`Manifest::read`] rejects any other.
@@ -18,6 +20,13 @@ const MANIFEST_VERSION: u32 = 1;
 
 /// Longest staged error text a tracking issue will carry.
 const MAX_ERROR_CHARS: usize = 8_000;
+
+/// PR-body section for a tool whose pins nothing upstream vouches for.
+const HASH_ONLY_NOTE: &str = "\n## Checksums\n\n\
+    **The pinned sha256 had no independent check.** Upstream publishes no \
+    checksum for this artifact and GitHub reports no digest for it, so the \
+    pin is only the hash of what the scanner downloaded. Verify it before \
+    merging.\n";
 
 /// Everything the token job needs to deliver one staging run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -43,6 +52,11 @@ pub struct Plan {
     /// The upstream releases behind `new_versions`, in the same order:
     /// what [`render_files`] needs besides the checkout.
     pub releases: Vec<UpstreamVersion>,
+    /// The vetted sha256 of each Tier 2 artifact. The one input the token
+    /// job can neither derive from its checkout nor take on trust, so it
+    /// downloads every artifact again and compares ([`check_pins`]).
+    #[serde(default, skip_serializing_if = "Pins::is_empty")]
+    pub pins: Pins,
     /// The scan's clock, stamped into `added_at` / `scanned_at`.
     pub now: DateTime<Utc>,
     pub activity: Activity,
@@ -162,8 +176,8 @@ pub(super) fn check_additive(repo_root: &Path, plan: &Plan) -> Result<()> {
 /// match exactly. A plan can then pick only *which* releases to add (and
 /// their dates) and which listed version becomes the default — never older
 /// than the current one (`generate::update_index`) — never what its files
-/// say: install URLs, checksums, and every other index field come from the
-/// checkout's template. Same commit, same inputs, same code, so an
+/// say: install URLs and every other index field come from the checkout's
+/// template, and Tier 2 checksums are proven separately by [`check_pins`]. Same commit, same inputs, same code, so an
 /// untampered plan always matches.
 pub(super) fn check_rerender(repo_root: &Path, plan: &Plan) -> Result<()> {
     let id = &plan.tool_id;
@@ -172,6 +186,7 @@ pub(super) fn check_rerender(repo_root: &Path, plan: &Plan) -> Result<()> {
         id,
         &plan.kind,
         &plan.releases,
+        &plan.pins,
         &plan.activity,
         plan.now,
     )?;
@@ -179,6 +194,39 @@ pub(super) fn check_rerender(repo_root: &Path, plan: &Plan) -> Result<()> {
         rendered == plan.files,
         "plan for `{id}`: staged files differ from what this checkout renders for its releases"
     );
+    Ok(())
+}
+
+/// Download every Tier 2 artifact the plan pins and refuse the plan unless
+/// each hashes to its pin. Runs after [`check_rerender`], so the URLs are the
+/// ones this checkout renders. A tampered plan can then pin nothing but the
+/// bytes upstream really serves. The bytes are hashed, never stored or run.
+pub(super) fn check_pins(
+    plan: &Plan,
+    mut hash_of: impl FnMut(&str) -> Result<String>,
+) -> Result<()> {
+    let id = &plan.tool_id;
+    for release in &plan.releases {
+        let version = &release.version;
+        let path = format!("tools/{id}/versions/{version}.json");
+        let file = plan
+            .files
+            .iter()
+            .find(|f| f.path == path)
+            .with_context(|| format!("plan for `{id}`: no {path}"))?;
+        let value: Value = serde_json::from_str(&file.contents)?;
+        for method in pin::tier2_methods(&value, version, version)? {
+            let actual = hash_of(&method.url)?;
+            let pinned = plan.pins.get(version).and_then(|m| m.get(&method.name));
+            anyhow::ensure!(
+                pinned == Some(&actual),
+                "plan for `{id}`: {version} {} is pinned to {} but {} hashes to {actual}",
+                method.arch,
+                pinned.map_or("nothing", String::as_str),
+                method.url
+            );
+        }
+    }
     Ok(())
 }
 
@@ -257,14 +305,20 @@ impl Plan {
     /// PR body. `source_repo` comes from the delivering checkout's own
     /// `index.json`, never from the plan.
     pub fn body(&self, source_repo: Option<&str>) -> String {
-        pr::pr_body(
+        let mut body = pr::pr_body(
             &self.tool_id,
             &self.new_versions,
             source_repo,
             self.activity.score,
             &self.activity.signals,
             self.activity.cadence_days,
-        )
+        );
+        // Decided by this binary's own policy table, not by the plan, so a
+        // tampered plan can't drop the disclosure.
+        if github_releases::is_hash_only(&self.tool_id) {
+            body.push_str(HASH_ONLY_NOTE);
+        }
+        body
     }
 
     /// Refuse a plan that reaches outside its own tool. The staging job is
@@ -297,6 +351,12 @@ impl Plan {
             released == announced,
             "plan for `{id}`: releases {released:?} don't match new_versions {announced:?}"
         );
+        for v in self.pins.keys() {
+            anyhow::ensure!(
+                self.new_versions.contains(v),
+                "plan for `{id}`: pins name {v:?}, which is not a new version"
+            );
+        }
         let mut indexes = 0;
         let mut versions = Vec::new();
         for file in &self.files {
@@ -368,6 +428,7 @@ pub(super) mod tests {
                     .unwrap(),
                 channel: "stable".into(),
             }],
+            pins: Pins::new(),
             now: chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 10, 17, 0, 0, 0).unwrap(),
             activity: activity(),
             files: vec![
@@ -652,5 +713,32 @@ pub(super) mod tests {
             format!("{:#}", Manifest::read(&path).unwrap_err()),
             format!("plan {} has version 2, expected 1", path.display())
         );
+    }
+
+    /// Operator requirement on #646: a reviewer must be told that nothing
+    /// vouched for a bats pin, and must not be told so for any other tool.
+    #[test]
+    fn only_a_hash_only_tools_body_says_its_pin_had_no_independent_check() {
+        let claim = "had no independent check";
+        for (id, policy) in github_releases::TOOLS {
+            let mut p = plan();
+            p.tool_id = id.to_string();
+            let body = p.body(None);
+            let hash_only = policy.evidence == github_releases::Evidence::HashOnly;
+            assert_eq!(body.contains(claim), hash_only, "{id}: {body}");
+            // The dedup guard still reads the versions back.
+            assert_eq!(crate::dedup::parse_pr_versions(&body), p.new_versions);
+        }
+        let mut bats = plan();
+        bats.tool_id = "bats".into();
+        assert!(bats.body(None).contains(claim));
+        assert!(!plan().body(None).contains(claim), "rust has no such note");
+    }
+
+    #[test]
+    fn check_refuses_pins_for_a_version_it_does_not_add() {
+        let mut p = plan();
+        p.pins.insert("9.9.9".into(), Default::default());
+        assert!(check_err(&p).contains("which is not a new version"));
     }
 }
