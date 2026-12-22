@@ -20,7 +20,8 @@
 # exist, so a mangled name would pass unchecked. They are run for real on a bad
 # file with a non-ASCII name.
 #
-# The Rust slice has no templates; rust-slice.test.sh checks its recipes.
+# The Rust and TypeScript slices have no templates; each one's
+# <lang>-slice.test.sh checks its recipes.
 #
 # Needs yq (mikefarah v4) and just.
 set -euo pipefail

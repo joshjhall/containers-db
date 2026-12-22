@@ -63,41 +63,6 @@ toml_value() {
     done
 }
 
-# section_yaml <heading> <n> <slice-file>
-# Prints the <n>th ```yaml fence under `## <heading>`, or every one when <n> is 0.
-section_yaml() {
-    local heading="$1" want="$2" line fence="" in_section=0 capture=0 n=0
-    while IFS= read -r line || [ -n "$line" ]; do
-        if [ -n "$fence" ]; then
-            if fence_closes "$fence" "$line"; then
-                fence="" capture=0
-            elif [ "$capture" -eq 1 ]; then
-                command printf '%s\n' "$line"
-            fi
-            continue
-        fi
-        fence_run "$line"
-        if [ -n "$FENCE_RUN" ]; then
-            fence="$FENCE_RUN"
-            if [ "$in_section" -eq 1 ] && [ "$FENCE_REST" = yaml ]; then
-                n=$((n + 1))
-                if [ "$want" -eq 0 ] || [ "$want" -eq "$n" ]; then capture=1; fi
-            fi
-            continue
-        fi
-        case "$line" in
-            "## $heading") in_section=1 ;;
-            '## '*) in_section=0 ;;
-        esac
-    done <"$3"
-}
-
-# same <what> <want> <got> — prints a problem unless both are set and equal.
-# Two values that both vanished would compare equal, so empty is a problem too.
-same() {
-    [ -n "$2" ] && [ "$2" = "$3" ] || command printf '%s: want "%s", got "%s"\n' "$1" "$2" "$3"
-}
-
 pin_problems() {
     local slice="$1" toolchain channel cargo msrv job image images row
     toolchain="$(fence_after_label rust-toolchain.toml "$slice")"
@@ -131,19 +96,6 @@ pin_problems() {
     same "cargo-deny table row" \
         "$(fence_after_label justfile "$slice" | command sed -n 's/^cargo_deny_version := "\(.*\)"$/\1/p')" \
         "$(table_pin cargo-deny "$slice")"
-}
-
-# differs <what> <want> <got> — prints the changed lines, or nothing when equal.
-# `-` is expected and missing, `+` is present and not expected.
-differs() {
-    local out line
-    out="$(command diff -U0 <(command printf '%s\n' "$2") <(command printf '%s\n' "$3"))" && return 0
-    while IFS= read -r line; do
-        case "$line" in
-            '--- '* | '+++ '* | '@@ '*) ;;
-            *) command printf '%s: %s\n' "$1" "$line" ;;
-        esac
-    done <<<"$out"
 }
 
 # hook_problems <slice-file> — compares every hook whole, so a key or a glob

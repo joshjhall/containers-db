@@ -107,6 +107,10 @@ without one. The shapes:
   changed script. A script or package that another one imports or runs selects
   the full suite. Pass the result to the single entry point. A change to
   `conftest.py`, `pyproject.toml`, or the lockfile is cross-cutting.
+- **TypeScript/JS** — `vitest related`, which follows imports, so no mapping is
+  written by hand. Run it per changed file with `--passWithNoTests=false`: by
+  default it exits 0 for a file that no test imports. The manifest, lockfile,
+  `tsconfig*.json`, and test config and setup files are cross-cutting.
 - **Shell** — test-file selection by text match, librarian's pattern below. A
   script that another script sources or runs selects the full suite.
 
