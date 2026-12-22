@@ -71,8 +71,8 @@ where [.regular, .executable, .test, .macro].contains(target.type) {
 supports. A package that must support an older Swift removes the loop.
 
 `Package.resolved` — required once the package has a dependency, and committed,
-in a library too. The test run fails, rather than editing it, when it is missing
-or out of date; run `swift package resolve` to update it.
+in a library too. The test run and the audit fail, rather than editing it, when it
+is missing or out of date; run `swift package resolve` to update it.
 
 `.gitignore` — required: this line, added to core's.
 
@@ -299,19 +299,12 @@ lint-swift *files:
     [ "$#" -eq 0 ] || swiftlint lint --quiet -- "$@"
 
 # Report known vulnerabilities in the locked dependencies. Asks osv.dev.
-audit-swift:
+audit-swift: check-swift
     #!/usr/bin/env bash
     set -euo pipefail
+    # SwiftPM fails here when Package.resolved is stale, or missing but needed.
+    swift package resolve --force-resolved-versions
     if [ ! -e Package.resolved ]; then
-        # Only local packages need no lockfile. Drop comment lines and
-        # `.package(path:`; any other `.package(` left is a dependency.
-        manifest="$(cat Package*.swift | sed '/^[[:space:]]*\/\//d' | tr -d '[:space:]' | sed -E 's/\.package\((name:"[^"]*",)?path://g')"
-        case "$manifest" in
-            *".package("*)
-                echo "ERROR: the package has dependencies but no Package.resolved: run 'swift package resolve'" >&2
-                exit 1
-                ;;
-        esac
         echo "No Package.resolved: the package has no dependencies to audit"
         exit 0
     fi
@@ -416,8 +409,11 @@ swift-test:
 
 swift-security:
   runs-on: ubuntu-24.04
+  container: swift:6.4.4-trixie
   steps:
     - uses: actions/checkout@<40-char-sha> # vX.Y.Z
+    - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends curl unzip xz-utils
+    - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
     - run: bash bin/install-tools.sh
     - run: just install-swift-tools
     - run: just audit-swift
@@ -442,6 +438,7 @@ swift-test:
 
 swift-security:
   stage: security
+  image: swift:6.4.4-trixie
   script:
     - just install-swift-tools
     - just audit-swift

@@ -77,10 +77,9 @@ pin_problems() {
         same "${tool%%:*} table row" "$version" "$(table_pin "${tool%%:*}" "$slice")"
     done
 
-    # The security jobs do not run Swift, so they have no Swift image.
     images="$(slice_ci_images "$slice")
 $(section_yaml "CI job" 1 "$slice" | command awk '/^[a-z].*:$/ { j = $1 } $1 == "container:" { print j, $2 }')"
-    same "jobs with a Swift image" "swift-lint swift-test swift-lint: swift-test:" \
+    same "jobs with a Swift image" "swift-lint swift-test swift-security swift-lint: swift-test: swift-security:" \
         "$(command awk '{ print $1 }' <<<"$images" | command paste -sd ' ' -)"
     while read -r job image; do
         same "${job%:} image" "swift:$swift-trixie" "$image"
@@ -155,7 +154,7 @@ ci_problems() {
                 command cat <<'EOF'
 swift-lint {"runs-on":"ubuntu-24.04","steps":[{"uses":"actions/checkout@<40-char-sha>"},{"run":"apt-get update -qq && apt-get install -y -qq --no-install-recommends curl unzip xz-utils"},{"run":"git config --global --add safe.directory \"$GITHUB_WORKSPACE\""},{"run":"bash bin/install-tools.sh"},{"run":"just install-swift-tools"},{"run":"just fmt-swift-check"},{"run":"just lint-swift"}]}
 swift-test {"runs-on":"ubuntu-24.04","steps":[{"uses":"actions/checkout@<40-char-sha>"},{"run":"apt-get update -qq && apt-get install -y -qq --no-install-recommends curl unzip xz-utils"},{"run":"git config --global --add safe.directory \"$GITHUB_WORKSPACE\""},{"run":"bash bin/install-tools.sh"},{"run":"just test"}]}
-swift-security {"runs-on":"ubuntu-24.04","steps":[{"uses":"actions/checkout@<40-char-sha>"},{"run":"bash bin/install-tools.sh"},{"run":"just install-swift-tools"},{"run":"just audit-swift"}]}
+swift-security {"runs-on":"ubuntu-24.04","steps":[{"uses":"actions/checkout@<40-char-sha>"},{"run":"apt-get update -qq && apt-get install -y -qq --no-install-recommends curl unzip xz-utils"},{"run":"git config --global --add safe.directory \"$GITHUB_WORKSPACE\""},{"run":"bash bin/install-tools.sh"},{"run":"just install-swift-tools"},{"run":"just audit-swift"}]}
 EOF
             )"
         else
@@ -186,7 +185,7 @@ recipe_setup() {
         fence_after_label justfile "$1"
         command printf '\ntest *args:\n    cd / && bash "{{ justfile_directory() }}/tests/run.sh" "$@"\n'
     } >"$dir/repo/justfile"
-    for t in .swift-version .swiftlint.yml Package.swift tests/run.sh; do
+    for t in .swift-version .swiftlint.yml tests/run.sh; do
         fence_after_label "$t" "$1" >"$dir/repo/$t"
     done
 
@@ -254,7 +253,7 @@ recipe_problems() {
     # Deleted but not staged: git still lists it.
     command rm "$dir/repo/gone.swift"
     command touch "$dir/repo/untracked.swift"
-    files='[Package.swift][Sources/p.swift][a b.swift][link.swift][é.swift]'
+    files='[Sources/p.swift][a b.swift][link.swift][é.swift]'
     for recipe in fmt-swift fmt-swift-check lint-swift; do
         case "$recipe" in
             fmt-swift) call='swift[format][format][--in-place][--parallel][--]' ;;
@@ -267,7 +266,7 @@ recipe_problems() {
         # Without the file list, a recipe must fail rather than check nothing.
         same "$recipe when git fails" "just $recipe failed" "$(STUB_PATH="$dir/nogit:" recipe_run "$dir" "$recipe")"
     done
-    for recipe in check-swift fmt-swift fmt-swift-check test; do
+    for recipe in check-swift fmt-swift fmt-swift-check audit-swift test; do
         same "$recipe with another Swift" "just $recipe failed" "$(STUB_SWIFT="${STUB_SWIFT}0" recipe_run "$dir" "$recipe")"
     done
     same "check-swift on a Mac" "(nothing)" "$(STUB_OS="Darwin arm64" recipe_run "$dir" check-swift)(nothing)"
@@ -285,26 +284,15 @@ recipe_problems() {
     same "check-swift with a .0 pin and a later Swift" "just check-swift failed" \
         "$(STUB_SWIFT=6.5.1 recipe_run "$dir" check-swift)"
     command mv "$dir/pin" "$dir/repo/.swift-version"
-    command cp "$dir/repo/Package.swift" "$dir/manifest"
-    for out in '' '.package(path: "../Local")' '.package(name: "x", path: "../Local")' \
-        '    // .package(url: "https://example.com/x", from: "1.0.0"),'; do
-        command printf '%s\n' "$out" >>"$dir/repo/Package.swift"
-        same "audit-swift without Package.resolved" "(nothing)" "$(recipe_run "$dir" audit-swift)(nothing)"
-    done
-    for out in '.package(url: "https://example.com/x")' $'.package(\n    url: "https://example.com/x")' \
-        '.package(name: "x", url: "https://example.com/x")' '.package(id: "a.b")' \
-        $'.package(\n    // why\n    url: "https://example.com/x")' '.package(/* why */ url: "https://example.com/x")'; do
-        command cp "$dir/manifest" "$dir/repo/Package.swift"
-        command printf '%s\n' "$out" >>"$dir/repo/Package.swift"
-        same "audit-swift with an unlocked dependency" "just audit-swift failed" "$(recipe_run "$dir" audit-swift)"
-    done
-    # SwiftPM prefers a manifest made for the running version.
-    command cp "$dir/manifest" "$dir/repo/Package.swift"
-    echo '.package(url: "https://example.com/x")' >"$dir/repo/Package@swift-6.3.swift"
-    same "audit-swift with a versioned manifest" "just audit-swift failed" "$(recipe_run "$dir" audit-swift)"
-    command rm "$dir/repo/Package@swift-6.3.swift"
+    call='swift[package][resolve][--force-resolved-versions]'
+    same "audit-swift without Package.resolved" "$call" "$(recipe_run "$dir" audit-swift)"
+    # SwiftPM fails when the lockfile is missing but needed, or stale.
+    same "audit-swift when SwiftPM rejects the lockfile" "just audit-swift failed$call" \
+        "$(STUB_EXIT=1 STUB_ONLY="swift package" recipe_run "$dir" audit-swift)"
     command touch "$dir/repo/Package.resolved"
-    same audit-swift 'osv-scanner[scan][source][--lockfile][Package.resolved]' "$(recipe_run "$dir" audit-swift)"
+    same audit-swift "${call}osv-scanner[scan][source][--lockfile][Package.resolved]" "$(recipe_run "$dir" audit-swift)"
+    same "audit-swift when osv-scanner fails" "just audit-swift failed${call}osv-scanner[scan][source][--lockfile][Package.resolved]" \
+        "$(STUB_EXIT=1 STUB_ONLY=osv-scanner recipe_run "$dir" audit-swift)"
     same tests/run.sh 'swift[test][--force-resolved-versions]' "$(recipe_run "$dir" test)"
     same "tests/run.sh with arguments" 'swift[test][--force-resolved-versions][--filter][^(A|B)[.]]' \
         "$(recipe_run "$dir" test --filter '^(A|B)[.]')"
@@ -338,6 +326,7 @@ install_problems() {
     done <<'EOF'
 Linux-x86_64 amd64 caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d 57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f
 Linux-aarch64 arm64 9ffa52f478e6d8eb485d37d14715ffac90abc81c58f3370d598bf75be05605f8 883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc
+Linux-arm64 arm64 9ffa52f478e6d8eb485d37d14715ffac90abc81c58f3370d598bf75be05605f8 883a9bd165b837e92a745ec87d7a307d663420009f553d1a78415a399a7d63fc
 EOF
     # Without TOOLS_BIN the tools go to core's default directory.
     (unset TOOLS_BIN && HOME="$dir/home" recipe_run "$dir" install-swift-tools) >/dev/null
@@ -431,7 +420,7 @@ test_fixture_pins() {
     broken pin_problems 'image: swift:6.4.4-trixie' 'image: swift:6.4-trixie' 'swift-lint image: want'
     broken pin_problems $'  container: swift:6.4.4-trixie\n' '' 'jobs with a Swift image: want'
     broken pin_problems $'  container: swift:6.4.4-trixie\n  steps:' $'  steps:' 'jobs with a Swift image: want'
-    broken pin_problems $'swift-security:\n  stage: security\n' $'swift-security:\n  stage: security\n  image: swift:6.4.4-trixie\n' 'jobs with a Swift image: want'
+    broken pin_problems $'  stage: security\n  image: swift:6.4.4-trixie\n' $'  stage: security\n' 'jobs with a Swift image: want'
     broken pin_problems '// swift-tools-version: 6.2' '// swift-tools-version: 6.3' 'oldest Swift table row: want "6.3 (floor)"'
     broken pin_problems '// swift-tools-version: 6.2' '// swift-tools-version: 6.1' 'tools version "6.1" is not between'
     broken pin_problems '// swift-tools-version: 6.2' '// swift-tools-version: 6.5' 'tools version "6.5" is not between'
@@ -508,12 +497,11 @@ test_fixture_recipes() {
     done
     broken recipe_problems $'\\1/p\')" || true' $'\\1/p\')"' 'check-swift gives no hint when swift fails'
     broken recipe_problems 'have="$have.0"' ':' 'check-swift with a .0 pin: want'
-    broken recipe_problems '*".package("*)' '*".package(url:"*)' 'audit-swift with an unlocked dependency: want'
-    broken recipe_problems 'cat Package*.swift' 'cat Package.swift' 'audit-swift with a versioned manifest: want'
-    broken recipe_problems '(name:"[^"]*",)?' '' 'audit-swift without Package.resolved: want'
-    broken recipe_problems " | sed '/^[[:space:]]*\\/\\//d'" '' 'audit-swift without Package.resolved: want'
+    broken recipe_problems 'audit-swift: check-swift' 'audit-swift:' 'audit-swift with another Swift: want'
+    broken recipe_problems 'resolve --force-resolved-versions' 'resolve --force-resolved-versions || true' 'audit-swift when SwiftPM rejects the lockfile: want'
+    broken recipe_problems 'package resolve --force-resolved-versions' 'package resolve' 'audit-swift: want'
     broken recipe_problems 'if [ ! -e Package.resolved ]' 'if false' 'audit-swift without Package.resolved: want'
-    broken recipe_problems '--lockfile Package.resolved' '--lockfile Package.resolved || true' 'audit-swift passes when its tool fails'
+    broken recipe_problems '--lockfile Package.resolved' '--lockfile Package.resolved || true' 'audit-swift when osv-scanner fails: want'
     broken recipe_problems 'swift test --force-resolved-versions "$@"' 'swift test "$@"' 'tests/run.sh: want'
     broken recipe_problems 'swift test --force-resolved-versions "$@"' 'swift test --force-resolved-versions' 'tests/run.sh with arguments: want'
     broken recipe_problems $'just check-swift\n' $'just check-swift\ncd /\n' 'outside the repo root: '
@@ -523,6 +511,7 @@ test_fixture_install() {
     have_tools || return 0
     broken install_problems 'swiftlint_sha=caeed' 'swiftlint_sha=caeee' 'install-swift-tools on Linux-x86_64: want'
     broken install_problems 'osv_scanner_sha=883a' 'osv_scanner_sha=883b' 'install-swift-tools on Linux-aarch64: want'
+    broken install_problems 'Linux-aarch64 | Linux-arm64)' 'Linux-aarch64)' 'install-swift-tools on Linux-arm64: want'
     broken install_problems 'sha256sum -c -' 'sha256sum -c - || true' 'install-swift-tools passes when sha256sum fails'
     broken install_problems 'download/$swiftlint_version/' 'latest/download/' 'install-swift-tools on Linux-x86_64: want'
     broken install_problems 'swiftlint.zip" swiftlint-static' 'swiftlint.zip" swiftlint' 'install-swift-tools on Linux-x86_64: want'
