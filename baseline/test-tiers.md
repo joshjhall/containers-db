@@ -118,6 +118,11 @@ without one. The shapes:
   to `test/<dir>/<path>_test.rb`. A top-level `lib/<name>.rb` selects the full
   suite, as do the `Gemfile` and its lockfile. Provisional, like the slice;
   `languages/ruby.md` has the path table.
+- **Swift** — test targets, by dependency: the changed target's own tests and those
+  of every target that depends on it, found with `swift package describe`.
+  `Package.swift`, `Package.resolved` and shared test support select the full suite.
+  Provisional, like the slice; `languages/swift.md` has the path table and the
+  command.
 - **Shell** — test-file selection by text match, librarian's pattern below. A
   script that another script sources or runs selects the full suite.
 

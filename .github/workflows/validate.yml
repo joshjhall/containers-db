@@ -319,6 +319,7 @@ jobs:
           tests/baseline/go-slice.test.sh
           tests/baseline/ruby-slice.test.sh
           tests/baseline/rust-slice.test.sh
+          tests/baseline/swift-slice.test.sh
           tests/baseline/typescript-slice.test.sh
           tests/baseline/whole-tree-recipes.test.sh
           tests/baseline/lib/slice-parsers.sh
@@ -334,6 +335,9 @@ jobs:
 
       - name: Rust slice (pins, hook guards, CI jobs agree)
         run: tests/baseline/rust-slice.test.sh
+
+      - name: Swift slice (pins, configs, hooks, CI jobs, recipes agree)
+        run: tests/baseline/swift-slice.test.sh
 
       - name: TypeScript slice (pins, hooks, CI jobs, recipes agree)
         run: tests/baseline/typescript-slice.test.sh
