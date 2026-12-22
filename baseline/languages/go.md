@@ -32,8 +32,9 @@ outside `just` still follows the minimum rule.
 **No goimports.** A missing or unused import already fails the build, editors
 fix imports on save, and goimports would be one more tool to pin.
 
-**Why 1.27.5.** On 1.27.2 and 1.27.4, `govulncheck` fails a program that uses
-`net/http`, because the standard library itself has a known vulnerability there.
+**Why not an older 1.27.** On 1.27.2 and 1.27.4, `govulncheck` fails a program
+that uses `net/http`, because the standard library itself has a known
+vulnerability there.
 
 ## Config files
 
@@ -102,7 +103,17 @@ issues:
 ```
 
 - **The presets** drop reports most repos would silence by hand, such as an
-  unchecked `defer f.Close()` or a missing doc comment.
+  unchecked `defer f.Close()` or a missing doc comment. They also hide some
+  security and correctness rules:
+  - `common-false-positives` hides gosec's G103 (`unsafe`), G204 (a command built
+    from a variable) and G304 (a file path from a variable). gosec still reports
+    a command or path that comes from user input, as G702 and G703.
+  - `legacy` hides gosec's G301, G302 and G307 (file and directory permissions)
+    and G104 (which repeats errcheck), staticcheck's SA4011 (a `break` with no
+    effect), and `go vet`'s "possible misuse of unsafe.Pointer".
+
+  A repo that uses `unsafe`, or runs commands with elevated rights, should remove
+  both presets.
 - **`nolintlint`** makes every `//nolint` name its linter and give a reason.
 - **No formatter is enabled here.** The `gofmt` hook is the only formatter.
 
@@ -172,6 +183,7 @@ pre-push:
 
     govulncheck:
       glob:
+        - "*.go"
         - "go.mod"
         - "go.sum"
       skip:
@@ -261,6 +273,8 @@ Core's `lint` recipe also runs `just lint-go` and `just fmt-go-check`.
   the pinned Go. That last point matters: golangci-lint refuses a module whose
   Go version is newer than the one it was built with. Do not add either tool as a
   `tool` line in `go.mod`, which would add its dependencies to the repo's own.
+- **govulncheck's glob includes `*.go`.** It reports only vulnerable code the
+  module can reach, so a new call can fail it with no dependency change.
 - **The `tests` glob is everything.** A Go test can read any file in the repo
   (`testdata/`, `//go:embed`), so a narrower glob would skip tests that a change
   can break.
@@ -365,8 +379,8 @@ suite, which is always allowed.
 
 | Changed path | Tests selected |
 | ------------ | -------------- |
-| `<dir>/<file>.go` | the package in `<dir>`, and every package that imports it, directly or not, including only from its tests |
-| `<dir>/<file>_test.go`, `<dir>/testdata/**` | the package in `<dir>` |
+| `<dir>/<file>.go`, except the files in the next row | the package in `<dir>`, and every package that imports it, directly or not, including only from its tests |
+| `<dir>/<file>_test.go`, `<dir>/testdata/**` (`.go` files too) | the package in `<dir>` |
 | `go.mod`, `go.sum`, `go.work`, shared test helpers (`internal/testutil/**`), `.golangci.yml`, `justfile`, `tests/run.sh`, CI and hook config | **full suite** |
 | a deleted path, any path not listed above, or a selection that is empty | **full suite** |
 
@@ -414,9 +428,9 @@ runner to compare.
 
 | Area              | containers at `ece35a1a`                         | This slice                       | Why |
 | ----------------- | ------------------------------------------------ | -------------------------------- | --- |
-| Go version        | 1.27.5, set by the image's `GO_VERSION`          | 1.27.5, in `go.mod`              | `core.md` § 4: the pin lives in the repo |
+| Go version        | 1.27.5, set by the image's `GO_VERSION`          | `go.mod`'s `toolchain` line      | `core.md` § 4: the pin lives in the repo |
 | Tool versions     | 33 tools at `@latest`, failures ignored          | two tools, exact pins            | `core.md` § 4, and § 1: a missing tool fails CI |
-| Lint config       | v1 schema, which golangci-lint 2.16.0 refuses to load | v2 schema                   | joshjhall/containers#2040 |
+| Lint config       | v1 schema, which golangci-lint v2 refuses to load | v2 schema                   | joshjhall/containers#2040 |
 | `golint`, `scopelint` | enabled                                      | `revive`; nothing for `scopelint` | both were removed. Since Go 1.22 each loop pass has its own variable, so `scopelint`'s bug cannot occur |
 | `gofmt`           | run as a linter                                  | its own hook, with `-s`          | `core.md` § 1: formatters auto-fix |
 | goimports         | installed                                        | omitted                          | see `## Tools & versions` |

@@ -122,7 +122,7 @@ pre-commit.gofmt {"glob":"*.go","run":"just fmt-go {staged_files}","stage_fixed"
 pre-commit.golangci-lint {"glob":["*.go","go.mod","go.sum",".golangci.yml"],"skip":[{"run":"! command -v golangci-lint >/dev/null 2>&1"}],"run":"just lint-go"}
 pre-push.gofmt {"glob":["*.go","go.mod"],"run":"just fmt-go-check"}
 pre-push.golangci-lint {"glob":["*.go","go.mod","go.sum",".golangci.yml"],"skip":[{"run":"! command -v golangci-lint >/dev/null 2>&1"}],"run":"just lint-go"}
-pre-push.govulncheck {"glob":["go.mod","go.sum"],"skip":[{"run":"! command -v govulncheck >/dev/null 2>&1"}],"run":"just audit-go"}
+pre-push.govulncheck {"glob":["*.go","go.mod","go.sum"],"skip":[{"run":"! command -v govulncheck >/dev/null 2>&1"}],"run":"just audit-go"}
 pre-push.tests {"glob":"*","run":"just test"}
 EOF
     )"
@@ -333,6 +333,7 @@ test_fixture_hooks() {
     broken hook_problems 'run: just fmt-go-check' "${guard}run: just fmt-go-check" 'hook: -pre-push.gofmt'
     broken hook_problems 'run: just test' "${guard}run: just test" 'hook: +pre-push.tests {"glob":"*","skip"'
     broken hook_problems "$lint_guard" '' 'hook: -pre-commit.golangci-lint'
+    broken hook_problems $'govulncheck:\n      glob:\n        - "*.go"\n' $'govulncheck:\n      glob:\n' 'hook: -pre-push.govulncheck'
     broken hook_problems 'command -v govulncheck' 'command -v golangci-lint' 'hook: -pre-push.govulncheck'
     broken hook_problems $'        - ".golangci.yml"\n' '' 'hook: -pre-commit.golangci-lint'
     broken hook_problems $'      stage_fixed: true\n' '' 'hook: -pre-commit.gofmt'
