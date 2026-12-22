@@ -83,8 +83,8 @@ enum Conflict {
     Unparseable,
 }
 
-/// Intersects every edge `doc` places on `target`. `Ok(None)` when it
-/// places none.
+/// Intersects every pin and range `doc` places on `target`. `Ok(None)` when
+/// it places none.
 fn demand(
     doc: &VersionRequires,
     target: &str,
@@ -95,7 +95,13 @@ fn demand(
         .iter()
         .enumerate()
         .filter(|(_, dep)| dep.tool == target)
-        .filter_map(|(idx, dep)| Some((idx, dep.version_constraint.as_deref()?)))
+        // A pin is a bare literal, which parses as an exact match.
+        .flat_map(|(idx, dep)| {
+            [&dep.version, &dep.version_constraint]
+                .into_iter()
+                .flatten()
+                .map(move |text| (idx, text.as_str()))
+        })
         .collect();
     if edges.is_empty() {
         return Ok(None);

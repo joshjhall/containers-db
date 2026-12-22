@@ -156,8 +156,9 @@ pub fn check_all(
         }
 
         version_docs.push(VersionRequires {
-            // An unnamed doc is its own consumer, never an alternative.
-            tool: doc.tool.unwrap_or_else(|| label.clone()),
+            // A doc outside `versions/` is its own consumer, never an
+            // alternative.
+            tool: tool_dir(file).unwrap_or_else(|| label.clone()),
             origin: label,
             requires: doc.requires.unwrap_or_default(),
         });
@@ -209,6 +210,14 @@ fn discover_version_files(repo_root: &Path) -> Result<Vec<PathBuf>, RulesError> 
     Ok(out)
 }
 
+/// The `<id>` of `<id>/versions/<v>.json`. The path decides, as it does for
+/// consumers, so a file whose `tool` field is wrong cannot dodge a rule.
+fn tool_dir(file: &Path) -> Option<String> {
+    let versions = file.parent().filter(|dir| dir.ends_with("versions"))?;
+    let id = versions.parent()?.file_name()?;
+    Some(id.to_string_lossy().into_owned())
+}
+
 fn relative_path(repo_root: &Path, path: &Path) -> String {
     path.strip_prefix(repo_root)
         .unwrap_or(path)
@@ -218,8 +227,6 @@ fn relative_path(repo_root: &Path, path: &Path) -> String {
 
 #[derive(Debug, Deserialize)]
 struct VersionDoc {
-    #[serde(default)]
-    tool: Option<String>,
     #[serde(default)]
     requires: Option<Vec<RawDependency>>,
     #[serde(default)]

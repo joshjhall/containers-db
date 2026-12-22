@@ -1,6 +1,7 @@
 //! Rule 6: the catalog's `requires[]` edges are satisfiable together.
 //!
-//! Each case lists version files as `(tool, version, constraints on cli_b)`.
+//! Each case lists version files as `(tool, version, edges on cli_b)`. An
+//! edge is a constraint, or an exact pin when written `pin X`.
 
 use std::fs;
 use std::path::PathBuf;
@@ -23,7 +24,10 @@ fn repo(docs: &[Doc]) -> (TempDir, Vec<PathBuf>) {
     for (tool, version, constraints) in docs {
         let requires: Vec<_> = constraints
             .iter()
-            .map(|c| json!({ "tool": "cli_b", "version_constraint": c }))
+            .map(|c| match c.strip_prefix("pin ") {
+                Some(pin) => json!({ "tool": "cli_b", "version": pin }),
+                None => json!({ "tool": "cli_b", "version_constraint": c }),
+            })
             .collect();
         let doc = json!({
             "schemaVersion": 1, "tool": tool, "version": version,
@@ -124,6 +128,43 @@ fn no_version_resolving_a_conflict_fails() {
         "tools/cli_a/versions/1.0.0.json:/requires/0 (<2.0); \
          tools/cli_a/versions/2.0.0.json:/requires/0 (>=2.0, <3.0); \
          tools/cli_c/versions/1.0.0.json:/requires/0 (>=3.0)",
+    );
+}
+
+/// A pin narrows its version like a range does, so it is no way out of a
+/// conflict it does not itself satisfy.
+#[test]
+fn a_pin_counts_as_an_exact_range() {
+    assert_unsatisfiable(
+        &[
+            ("cli_a", "0.9.0", &["pin 1.7.0"]),
+            ("cli_a", "1.0.0", &[">=4.0"]),
+            ("cli_c", "1.0.0", &[">=2.0, <3.0"]),
+        ],
+        "tools/cli_a/versions/0.9.0.json:/requires/0 (1.7.0); \
+         tools/cli_a/versions/1.0.0.json:/requires/0 (>=4.0); \
+         tools/cli_c/versions/1.0.0.json:/requires/0 (>=2.0, <3.0)",
+    );
+    let docs: &[Doc] = &[
+        ("cli_a", "0.9.0", &["pin 2.5.0"]),
+        ("cli_c", "1.0.0", &[">=2.0, <3.0"]),
+    ];
+    assert_eq!(diagnostics(docs), [""; 0]);
+}
+
+/// Rule 4 reports the bad edge. Rule 6 cannot judge the target without it, so
+/// it stays quiet even though the other two edges conflict.
+#[test]
+fn an_unparseable_edge_leaves_only_the_parse_diagnostic() {
+    let found = diagnostics(&[
+        ("cli_a", "1.0.0", &[">=2.0"]),
+        ("cli_b", "1.0.0", &[">>1"]),
+        ("cli_c", "1.0.0", &["<1.0"]),
+    ]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("unparseable constraint `>>1`"),
+        "{found:?}"
     );
 }
 

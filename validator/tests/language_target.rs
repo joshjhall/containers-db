@@ -130,6 +130,30 @@ fn rule_8_accepts_the_catalogued_entries() {
 }
 
 #[test]
+fn rule_8_accepts_an_exact_pin_on_the_language() {
+    let tmp = ruby_catalog();
+    let file = version_file(&tmp, "rubocop", "1.93.0");
+    let pin = json!([{ "tool": "ruby", "version": "4.0.10" }]);
+    set(&file, "/requires", pin);
+    assert_eq!(diagnostics(tmp.path()), [""; 0]);
+}
+
+/// A copied file that still names another tool is judged by its directory.
+#[test]
+fn rule_8_does_not_trust_the_tool_field() {
+    let tmp = ruby_catalog();
+    let file = version_file(&tmp, "rubocop", "1.93.0");
+    set(&file, "/requires", json!([]));
+    set(&file, "/tool", "ruby".into());
+    let found = diagnostics(tmp.path());
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("`rubocop` targets language `ruby`"),
+        "{found:?}"
+    );
+}
+
+#[test]
 fn rule_8_rejects_a_version_without_a_usable_edge_on_the_language() {
     let ignored_edges = [
         json!([]),
@@ -165,5 +189,14 @@ fn rule_8_rejects_a_target_that_is_not_a_language() {
         let found = diagnostics(tmp.path());
         let expected = format!("tools/rubocop/index.json:/language_target/tool: {problem}");
         assert!(found.contains(&expected), "{target}: {found:?}");
+
+        // The index is not the file `--only` was asked about.
+        let cat = catalog::load(tmp.path()).unwrap();
+        let file = version_file(&tmp, "rubocop", "1.93.0");
+        let only = rules::check_all(tmp.path(), &cat, Some(&file)).unwrap();
+        assert!(
+            only.iter().all(|d| d.pointer != "/language_target/tool"),
+            "{target}: {only:?}"
+        );
     }
 }

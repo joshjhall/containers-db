@@ -269,12 +269,12 @@
             "key": {
               "description": "Dotted path of the setting inside `file` (e.g., `AllCops.TargetRubyVersion`).",
               "type": "string",
-              "minLength": 1
+              "pattern": "^[A-Za-z0-9_/-]+(\\.[A-Za-z0-9_/-]+)*$"
             },
             "format": {
-              "description": "Template for the setting's value. Placeholders: `{major}`, `{minor}`, and `{version}` (the full version string). `{major}.{minor}` renders Ruby 4.0.10 as `4.0`; ruff's `target-version` would be `py{major}{minor}`. At least one placeholder is required, since a constant would not follow the language version.",
+              "description": "Template for the setting's value. Placeholders: `{major}`, `{minor}`, and `{version}` (the full version string). `{major}.{minor}` renders Ruby 4.0.10 as `4.0`; ruff's `target-version` would be `py{major}{minor}`. At least one placeholder is required, since a constant would not follow the language version. Literal text is limited to letters, digits, `.`, `_` and `-`, so a rendered value cannot add lines or syntax to the config file.",
               "type": "string",
-              "pattern": "^[^{}]*(\\{(major|minor|version)\\}[^{}]*)+$"
+              "pattern": "^[A-Za-z0-9._-]*(\\{(major|minor|version)\\}[A-Za-z0-9._-]*)+$"
             }
           }
         }
