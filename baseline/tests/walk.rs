@@ -1,6 +1,6 @@
 //! The build script's tree walk (run over `templates/` and `platform/`), tested
 //! on scratch trees. `walk.rs` is the same file `build.rs` compiles, so
-//! deleting either refusal assert there fails a test here.
+//! deleting any refusal assert there fails a test here.
 
 #[path = "../walk.rs"]
 mod walk;
@@ -140,6 +140,20 @@ fn socket_in_platform_tree_is_refused() {
     s.file("platform/github.yml");
     let root = path_of(&s, "platform");
     let _listener = std::os::unix::net::UnixListener::bind(root.join("s.sock")).unwrap();
+    collect_under(&root);
+}
+
+/// The root itself must be a real directory: `read_dir` would follow a
+/// symlinked one and embed whatever it points at. The target is a clean tree,
+/// so only the root check can refuse it.
+#[cfg(unix)]
+#[test]
+#[should_panic(expected = "refusing symlinked platform root: ")]
+fn symlinked_root_is_refused() {
+    let s = Scratch::new("root");
+    s.file("elsewhere/github.yml");
+    let root = path_of(&s, "platform");
+    std::os::unix::fs::symlink(path_of(&s, "elsewhere"), &root).unwrap();
     collect_under(&root);
 }
 
