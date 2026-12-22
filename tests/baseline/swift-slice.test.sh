@@ -313,7 +313,7 @@ install_problems() {
     while read -r os arch lint_sha osv_sha; do
         want="curl[-fsSL][--retry][3][-o][TMP/swiftlint.zip][https://github.com/realm/SwiftLint/releases/download/$(lint_pin "$1")/swiftlint_linux_$arch.zip]"
         want+="curl[-fsSL][--retry][3][-o][TMP/osv-scanner][https://github.com/google/osv-scanner/releases/download/v$(osv_pin "$1")/osv-scanner_linux_$arch]"
-        want+="sha256sum[-c][-]<$lint_sha  TMP/swiftlint.zip $osv_sha  TMP/osv-scanner>"
+        want+="sha256sum[--strict][-c][-]<$lint_sha  TMP/swiftlint.zip $osv_sha  TMP/osv-scanner>"
         want+='unzip[-q][TMP/swiftlint.zip][swiftlint-static][-d][TMP]'
         command rm -rf "$TOOLS_BIN"
         got="$(STUB_OS="${os/-/ }" recipe_run "$dir" install-swift-tools | command tr '\n' ' ' |
@@ -512,7 +512,8 @@ test_fixture_install() {
     broken install_problems 'swiftlint_sha=caeed' 'swiftlint_sha=caeee' 'install-swift-tools on Linux-x86_64: want'
     broken install_problems 'osv_scanner_sha=883a' 'osv_scanner_sha=883b' 'install-swift-tools on Linux-aarch64: want'
     broken install_problems 'Linux-aarch64 | Linux-arm64)' 'Linux-aarch64)' 'install-swift-tools on Linux-arm64: want'
-    broken install_problems 'sha256sum -c -' 'sha256sum -c - || true' 'install-swift-tools passes when sha256sum fails'
+    broken install_problems 'sha256sum --strict -c' 'sha256sum -c' 'install-swift-tools on Linux-x86_64: want'
+    broken install_problems 'sha256sum --strict -c -' 'sha256sum --strict -c - || true' 'install-swift-tools passes when sha256sum fails'
     broken install_problems 'download/$swiftlint_version/' 'latest/download/' 'install-swift-tools on Linux-x86_64: want'
     broken install_problems 'swiftlint.zip" swiftlint-static' 'swiftlint.zip" swiftlint' 'install-swift-tools on Linux-x86_64: want'
     broken install_problems 'install -m 0755 "$tmp/osv-scanner"' 'install -m 0644 "$tmp/osv-scanner"' 'an installed tool is not executable'

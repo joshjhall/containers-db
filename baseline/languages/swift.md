@@ -336,8 +336,9 @@ install-swift-tools:
     trap 'rm -rf "$tmp"' EXIT
     curl -fsSL --retry 3 -o "$tmp/swiftlint.zip" "https://github.com/realm/SwiftLint/releases/download/$swiftlint_version/swiftlint_linux_$arch.zip"
     curl -fsSL --retry 3 -o "$tmp/osv-scanner" "https://github.com/google/osv-scanner/releases/download/v{{ osv_scanner_version }}/osv-scanner_linux_$arch"
-    # Nothing is unpacked or installed until both files match their hash.
-    printf '%s  %s\n' "$swiftlint_sha" "$tmp/swiftlint.zip" "$osv_scanner_sha" "$tmp/osv-scanner" | sha256sum -c -
+    # Nothing is unpacked or installed until both files match their hash. Without
+    # --strict, a malformed hash would only be a warning.
+    printf '%s  %s\n' "$swiftlint_sha" "$tmp/swiftlint.zip" "$osv_scanner_sha" "$tmp/osv-scanner" | sha256sum --strict -c -
     # The other binary in the archive also needs libcurl and SourceKit.
     unzip -q "$tmp/swiftlint.zip" swiftlint-static -d "$tmp"
     bin="${TOOLS_BIN:-$HOME/.local/bin}"
