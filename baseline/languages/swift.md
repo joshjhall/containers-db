@@ -188,9 +188,13 @@ each test target a `path:`, as above.
         - "*"
 ```
 
-This covers the packages in `Package.swift`, not the pins above: bump those by
-hand. On GitLab, core's `renovate.json` needs no addition: Renovate finds
-`Package.swift` by itself.
+This covers the packages in `Package.swift`, not the pins above or the `container:`
+tags in the workflow. Bump those by hand, Swift at least for every security release.
+
+On GitLab, core's `renovate.json` needs no addition: Renovate finds `Package.swift`
+and the image tags in `.gitlab-ci.yml` by itself. The other pins are still bumped by
+hand. That includes `.swift-version`, so Renovate's merge request for the image fails
+until you bump that file there too.
 
 ## Hook entries
 
@@ -453,8 +457,10 @@ swift-security:
   one must do the same.
 - **`safe.directory`:** in a container job the checkout belongs to another user, so
   git refuses to list its files until this is set.
-- The image tag is a second copy of the Swift pin. Bump it with `.swift-version`;
-  `tests/baseline/swift-slice.test.sh` fails when this slice's copies disagree.
+- The image tag is a second copy of the Swift pin. Bump it with `.swift-version`.
+  `check-swift` catches a mismatch: every job runs it, and it fails when the image's
+  Swift is not the pinned one. containers-db's
+  `tests/baseline/swift-slice.test.sh` compares only the copies in this document.
 - A vulnerability can be published without any change to the repo, and none of
   these jobs runs on a schedule. Add one. On GitHub, put the `swift-security` steps
   in a second workflow with an `on: schedule` cron trigger, and give it the same
