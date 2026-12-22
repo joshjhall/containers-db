@@ -231,7 +231,7 @@ async fn send(req: RequestBuilder, method: &Method, url: &str) -> Result<Respons
 /// tokio runtime. Any other context is an error rather than a panic: a
 /// current-thread runtime cannot be blocked, and a runtime made here would
 /// strand the client's pooled connections when it dropped.
-fn block<F: Future>(fut: F) -> Result<F::Output> {
+pub(crate) fn block<F: Future>(fut: F) -> Result<F::Output> {
     use tokio::runtime::{Handle, RuntimeFlavor};
     let handle =
         Handle::try_current().context("the GitHub client must be called inside a tokio runtime")?;

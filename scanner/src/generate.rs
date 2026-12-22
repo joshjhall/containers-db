@@ -10,21 +10,19 @@
 //! in the rustup invocation, without forcing those callsites to use a
 //! template placeholder.
 //!
-//! Why we don't fetch checksums: no install_method stores a checksum
-//! in-file. tools/rust/ uses Tier 3 (`checksum_url_template`), where the
-//! sha256 lives at the publisher and is fetched at install time. tools/node/
-//! and tools/go/ use Tier 1 (`algorithm: "gpg"` + `gpg_keyring` +
-//! `signature_url_template`); the keyring path and URL templates are
-//! version-agnostic, so those blocks carry forward unchanged through the
-//! template clone. Tier 2 (pinned checksum stored in-file) is not yet
-//! exercised by any tool; when it lands, this module gains a checksum-fetch
-//! step gated on `verification.tier == 2`.
+//! Checksums: Tier 3 (rust) names a publisher URL read at install time, and
+//! Tier 1 (node, go) a keyring and signature URL. Both are version-agnostic,
+//! so they carry forward through the template clone. Tier 2 pins the sha256
+//! in the file, where the template's value belongs to another release:
+//! [`apply_pins`] replaces it with one [`crate::pin`] vetted, and fails if
+//! there is none.
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::{Value, json};
 
 use crate::activity::{ActivitySignals, Score};
 use crate::adapter::{ToolIndex, UpstreamVersion};
+use crate::pin::{MethodPins, is_sha256, tier2_methods};
 
 /// Build a new `versions/<v>.json` JSON value from `template` (the most
 /// recent existing version file for the same tool) and the upstream
@@ -63,6 +61,34 @@ pub fn render_version(
     // tolerant of template variations.
     rewrite_string_matches(&mut out, old_version, &new.version);
     out
+}
+
+/// Point every Tier 2 install method of a rendered version file at
+/// `version`'s artifact and its vetted sha256. `pins` must name exactly the
+/// file's Tier 2 methods: a missing pin would otherwise leave the template's
+/// checksum on a new release. A file without Tier 2 methods is untouched.
+pub fn apply_pins(
+    file: &mut Value,
+    old_version: &str,
+    version: &str,
+    pins: &MethodPins,
+) -> anyhow::Result<()> {
+    let methods = tier2_methods(file, old_version, version)?;
+    if let Some(extra) = pins.keys().find(|k| !methods.iter().any(|m| m.name == **k)) {
+        anyhow::bail!("pin for {extra:?}, which is not a Tier 2 install method");
+    }
+    for method in methods {
+        let sha256 = pins
+            .get(&method.name)
+            .filter(|h| is_sha256(h))
+            .ok_or_else(|| {
+                anyhow::anyhow!("no vetted sha256 for Tier 2 method {:?}", method.name)
+            })?;
+        let target = &mut file["install_methods"][method.position];
+        target["source_url_template"] = method.url_template.into();
+        target["verification"]["pinned_checksum"] = sha256.as_str().into();
+    }
+    Ok(())
 }
 
 /// Mutate `index.raw` in place: add new versions to `available[]`, keep it
@@ -114,7 +140,7 @@ pub fn update_index(
     }
     // A backfill adds versions older than every existing entry; a plain push
     // would list 1.82.0 after 1.99.0.
-    available.sort_by_cached_key(|e| version_key(e.get("version").and_then(Value::as_str)));
+    available.sort_by_cached_key(|e| e.get("version").and_then(Value::as_str).map(release_key));
 
     if let Some(dv) = default_version {
         let listed = available
@@ -146,15 +172,63 @@ pub fn update_index(
 /// to a different line (node 26's `libatomic`). With no shared segment it
 /// falls back to the newest overall. `None` only for an empty catalog.
 pub fn template_for(available: &[String], version: &str) -> Option<String> {
-    let target = version_key(Some(version));
+    let target = release_key(version).core;
     available
         .iter()
         .max_by_key(|v| {
-            let key = version_key(Some(v));
-            let shared = key.iter().zip(&target).take_while(|(a, b)| a == b).count();
+            let key = release_key(v);
+            let shared = key
+                .core
+                .iter()
+                .zip(&target)
+                .take_while(|(a, b)| a == b)
+                .count();
             (shared, key)
         })
         .cloned()
+}
+
+/// Sort key for cataloged versions, pre-releases included: semver order, so
+/// `0.1.0-alpha.9` < `0.1.0-alpha.33` < `0.1.0-beta.1` < `0.1.0`. For a
+/// version without a `-` it is just [`version_key`]'s order.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct ReleaseKey {
+    /// The dotted part before any `-`.
+    pub(crate) core: Vec<u64>,
+    stage: Stage,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Stage {
+    Prerelease(Vec<Identifier>),
+    Release,
+}
+
+/// Declared in semver order: numeric identifiers sort below named ones.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Identifier {
+    Number(u64),
+    Name(String),
+}
+
+pub(crate) fn release_key(v: &str) -> ReleaseKey {
+    let (core, stage) = match v.split_once('-') {
+        None => (v, Stage::Release),
+        Some((core, pre)) => {
+            let identifier = |p: &str| match p.parse() {
+                Ok(n) => Identifier::Number(n),
+                Err(_) => Identifier::Name(p.to_string()),
+            };
+            (
+                core,
+                Stage::Prerelease(pre.split('.').map(identifier).collect()),
+            )
+        }
+    };
+    ReleaseKey {
+        core: version_key(Some(core)),
+        stage,
+    }
 }
 
 /// Sort key for a dotted numeric version: `1.9.0` < `1.10.0`. Non-numeric
@@ -591,5 +665,99 @@ mod tests {
         assert_eq!(v["substr"], "version 1.95.0 released");
         assert_eq!(v["nested"][0], "1.96.0");
         assert_eq!(v["nested"][1], "unrelated");
+    }
+
+    fn tier2_file() -> Value {
+        json!({ "install_methods": [
+            { "name": "amd", "platform": { "arch": ["amd64"] },
+              "source_url_template": "https://x/v1.0.0/t-1.0.0.gz",
+              "verification": { "tier": 2, "algorithm": "sha256", "pinned_checksum": "0ld" } },
+            { "name": "other", "source_url_template": "https://x/1.0.0",
+              "verification": { "tier": 3 } },
+        ]})
+    }
+
+    #[test]
+    fn apply_pins_moves_the_url_and_replaces_the_checksum() {
+        let mut file = tier2_file();
+        let pins = MethodPins::from([("amd".to_string(), "a".repeat(64))]);
+        apply_pins(&mut file, "1.0.0", "1.1.0", &pins).unwrap();
+        let amd = &file["install_methods"][0];
+        assert_eq!(amd["source_url_template"], "https://x/v1.1.0/t-1.1.0.gz");
+        assert_eq!(amd["verification"]["pinned_checksum"], "a".repeat(64));
+        // Only Tier 2 methods are touched.
+        assert_eq!(
+            file["install_methods"][1],
+            tier2_file()["install_methods"][1]
+        );
+    }
+
+    #[test]
+    fn apply_pins_never_leaves_the_templates_checksum() {
+        let good = "a".repeat(64);
+        for (pins, want) in [
+            (MethodPins::new(), "no vetted sha256"),
+            (
+                MethodPins::from([("amd".to_string(), "A".repeat(64))]),
+                "no vetted sha256",
+            ),
+            (
+                MethodPins::from([
+                    ("amd".to_string(), good.clone()),
+                    ("other".to_string(), good.clone()),
+                ]),
+                "not a Tier 2 install method",
+            ),
+        ] {
+            let mut file = tier2_file();
+            let err = apply_pins(&mut file, "1.0.0", "1.1.0", &pins).unwrap_err();
+            assert!(err.to_string().contains(want), "want {want:?}, got {err}");
+            assert_eq!(file, tier2_file());
+        }
+    }
+
+    #[test]
+    fn release_key_is_semver_order_and_numeric_order_without_a_prerelease() {
+        let ascending = [
+            "0.1.0-alpha",
+            "0.1.0-alpha.1",
+            "0.1.0-alpha.9",
+            "0.1.0-alpha.33",
+            "0.1.0-alpha.beta",
+            "0.1.0-beta.1",
+            "0.1.0",
+            "1.2.3.4",
+            "1.9.0",
+            "1.10.0",
+        ];
+        assert!(ascending.is_sorted_by(|a, b| release_key(a) < release_key(b)));
+    }
+
+    #[test]
+    fn update_index_lists_prereleases_before_their_release() {
+        let mut index = index_with(&["0.1.0-alpha.31"], "0.1.0-alpha.31");
+        let new = ["0.1.0", "0.1.0-beta.1", "0.1.0-alpha.33"].map(String::from);
+        let now = Utc::now();
+        update_index(
+            &mut index,
+            &new,
+            &Default::default(),
+            Score::Active,
+            7,
+            None,
+            now,
+        );
+        assert_eq!(
+            index.available_versions(),
+            ["0.1.0-alpha.31", "0.1.0-alpha.33", "0.1.0-beta.1", "0.1.0"]
+        );
+    }
+
+    #[test]
+    fn template_for_ranks_a_release_above_its_prereleases() {
+        let available = ["0.1.0", "0.1.0-alpha.33"].map(String::from);
+        for version in ["0.1.1", "0.2.0-alpha.1"] {
+            assert_eq!(template_for(&available, version).as_deref(), Some("0.1.0"));
+        }
     }
 }

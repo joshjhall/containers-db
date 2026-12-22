@@ -11,6 +11,7 @@ use anyhow::Context;
 
 use crate::adapter::Adapter;
 
+pub mod github_releases;
 pub mod go;
 pub mod node;
 pub mod rust;
@@ -21,6 +22,10 @@ const USER_AGENT: &str = "containers-db-scanner/0.1";
 /// scans tools one at a time, so without it a single stalled upstream would
 /// hang every tool after it instead of failing just that one (issue #467).
 pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Whole-request timeout for one artifact download. The largest baseline
+/// artifact is about 22 MB.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// TCP/TLS connect timeout, capped at the request timeout so a short
 /// test-only request timeout also bounds the connect.
@@ -47,18 +52,38 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// [`TlsRoots::None`] skips the OS store entirely, so the wiremock-facing
 /// constructors build on a host without `ca-certificates` (issue #510).
 pub(crate) fn http_client(timeout: Duration, roots: TlsRoots) -> anyhow::Result<reqwest::Client> {
+    build_client(client_builder(timeout, roots))
+}
+
+fn client_builder(timeout: Duration, roots: TlsRoots) -> reqwest::ClientBuilder {
     let builder = reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(timeout)
         .connect_timeout(connect_timeout_for(timeout));
-    let builder = match roots {
+    match roots {
         TlsRoots::System => builder,
         TlsRoots::None => builder.tls_certs_only([]),
-    };
+    }
+}
+
+fn build_client(builder: reqwest::ClientBuilder) -> anyhow::Result<reqwest::Client> {
     builder.build().context(
         "building the HTTP client failed (most often no TLS roots in the OS trust \
              store: install ca-certificates or set SSL_CERT_FILE/SSL_CERT_DIR)",
     )
+}
+
+/// The client for release artifacts: [`http_client`]'s trust and connect
+/// timeout, a timeout sized for a download, and no gzip decoding, so what is
+/// hashed is exactly what was served.
+pub(crate) fn download_client(roots: TlsRoots) -> anyhow::Result<reqwest::Client> {
+    let builder = client_builder(DOWNLOAD_TIMEOUT, roots).no_gzip();
+    build_client(match roots {
+        // Redirects included: these bytes become a pin.
+        TlsRoots::System => builder.https_only(true),
+        // Test servers speak plain HTTP.
+        TlsRoots::None => builder,
+    })
 }
 
 /// Which certificate roots an [`http_client`] trusts.
@@ -91,6 +116,32 @@ pub(crate) fn request_error(url: &str, what: &str, e: reqwest::Error) -> anyhow:
     }
 }
 
+/// GET a GitHub REST `url` as JSON, with `token` if there is one.
+pub(crate) async fn github_get<T: serde::de::DeserializeOwned>(
+    client: &reqwest::Client,
+    url: &str,
+    token: Option<&str>,
+) -> anyhow::Result<T> {
+    let mut req = client
+        .get(url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28");
+    if let Some(t) = token {
+        req = req.bearer_auth(t);
+    }
+    let response = req
+        .send()
+        .await
+        .map_err(|e| request_error(url, "failed", e))?;
+    if !response.status().is_success() {
+        return Err(status_error(url, response).await);
+    }
+    response
+        .json()
+        .await
+        .map_err(|e| request_error(url, "JSON decode failed", e))
+}
+
 /// Map a non-2xx response to `GET {url} returned {status}: {body}`. The body
 /// read can itself fail — an upstream that sends a 503's headers and then
 /// stalls trips the client timeout mid-read — so a failed read is reported as
@@ -107,7 +158,20 @@ pub(crate) async fn status_error(url: &str, mut response: reqwest::Response) -> 
         Err(e) if e.is_timeout() => format!("<body unreadable: timed out: {e}>"),
         Err(e) => format!("<body unreadable: {e}>"),
     };
-    anyhow::anyhow!("GET {url} returned {status}: {body}")
+    StatusError {
+        status,
+        message: format!("GET {url} returned {status}: {body}"),
+    }
+    .into()
+}
+
+/// What [`status_error`] returns, so a caller can tell a 404 from an outage
+/// with `downcast_ref` instead of reading the message.
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+pub(crate) struct StatusError {
+    pub(crate) status: reqwest::StatusCode,
+    message: String,
 }
 
 /// Longest upstream error body embedded in a [`status_error`] message, in
@@ -229,6 +293,10 @@ pub fn register_all() -> anyhow::Result<HashMap<String, Arc<dyn Adapter>>> {
     registry.insert("go".to_string(), Arc::new(go::GoAdapter::new()?));
     registry.insert("node".to_string(), Arc::new(node::NodeAdapter::new()?));
     registry.insert("rust".to_string(), Arc::new(rust::RustAdapter::new()?));
+    for (id, policy) in github_releases::TOOLS {
+        let adapter = github_releases::GithubReleasesAdapter::new(*policy)?;
+        registry.insert((*id).to_string(), Arc::new(adapter));
+    }
     Ok(registry)
 }
 

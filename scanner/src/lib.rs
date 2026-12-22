@@ -20,8 +20,10 @@ pub mod failure;
 pub mod generate;
 pub mod github;
 pub(crate) mod outcome;
+pub mod pin;
 pub mod pr;
 pub mod publish;
+mod scan;
 #[cfg(test)]
 mod spawn_guard;
 pub mod stage;
@@ -29,13 +31,10 @@ pub mod stage;
 mod test_tls;
 pub mod validate;
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use clap::Parser;
-use serde_json::Value;
 
 /// A `git` command. Under test it ignores the host's global and system
 /// config (`~/.gitconfig`, `$XDG_CONFIG_HOME/git/config`,
@@ -58,9 +57,7 @@ pub(crate) fn git_command() -> std::process::Command {
     cmd
 }
 
-use crate::activity::compute_tier;
-use crate::adapter::{Adapter, ToolIndex, UpstreamVersion};
-use crate::stage::{Activity, Failure, Kind, Manifest, Plan, Schemas};
+use crate::stage::{Failure, Manifest, Plan, Schemas};
 
 pub use outcome::Outcome;
 
@@ -173,9 +170,8 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
                         println!("scanner: {}: no adapter registered, skipping", tool.id);
                         continue;
                     };
-                    let scanned = scan_one(&repo_root, &tool.id, adapter, now).await;
                     let mode = mode(&run, &mut staging);
-                    if !apply_with_failure_reporting(&repo_root, &tool.id, scanned, mode, now) {
+                    if !scan::scan_and_apply(&repo_root, &tool.id, adapter, mode, now).await {
                         failed.push(tool.id);
                     }
                 }
@@ -193,14 +189,8 @@ pub async fn run(cli: Cli) -> anyhow::Result<()> {
                 .get(&id)
                 .cloned()
                 .ok_or_else(|| anyhow::anyhow!("no adapter registered for `{id}`"))?;
-            let scanned = scan_one(&repo_root, &id, adapter, now).await;
-            let ok = apply_with_failure_reporting(
-                &repo_root,
-                &id,
-                scanned,
-                mode(&run, &mut staging),
-                now,
-            );
+            let mode = mode(&run, &mut staging);
+            let ok = scan::scan_and_apply(&repo_root, &id, adapter, mode, now).await;
             if staging.is_none() && !ok {
                 fail_if_any(&[id])?;
             }
@@ -246,7 +236,7 @@ pub(crate) fn report_failure(repo_root: &Path, tool_id: &str, error: &str, now: 
     }
 }
 
-/// Apply a [`scan_one`] result, so any error surfaces as a tracking issue.
+/// Apply a [`scan::scan_one`] result, so any error surfaces as a tracking issue.
 /// The orchestrator continues to the next tool — one broken adapter
 /// shouldn't take down the whole scan — and the caller turns a `false`
 /// return into a failed run via [`fail_if_any`].
@@ -348,96 +338,6 @@ fn apply(
     }
 }
 
-/// Fetch upstream for `tool_id` and build the [`Plan`] that would add its
-/// new versions. Writes nothing: the caller's [`Mode`] decides what
-/// happens to the plan.
-async fn scan_one(
-    repo_root: &Path,
-    tool_id: &str,
-    adapter: Arc<dyn Adapter>,
-    now: DateTime<Utc>,
-) -> anyhow::Result<Scanned> {
-    let index_path = repo_root.join("tools").join(tool_id).join("index.json");
-    let index = ToolIndex::from_path(&index_path)?;
-
-    let result = adapter.fetch(&index).await?;
-    let (score, cadence_days) = compute_tier(&result.signals, result.source_archived, now);
-
-    // Read the template first so we can use its `released` date as the
-    // scanner's high-water mark — without this, every release the
-    // upstream has ever published that predates the catalog's first
-    // backfilled version would be flagged as "new".
-    let existing = index.available_versions();
-    let template_version = existing.last().cloned().ok_or_else(|| {
-        anyhow::anyhow!("tool `{tool_id}` has no existing versions to template from")
-    })?;
-    let template_path = repo_root
-        .join("tools")
-        .join(tool_id)
-        .join("versions")
-        .join(format!("{template_version}.json"));
-    let template_bytes = std::fs::read(&template_path)
-        .map_err(|e| anyhow::anyhow!("reading template {}: {e}", template_path.display()))?;
-    let template: Value = serde_json::from_slice(&template_bytes)
-        .map_err(|e| anyhow::anyhow!("parsing template {}: {e}", template_path.display()))?;
-    let cutoff = template
-        .get("released")
-        .and_then(Value::as_str)
-        .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
-
-    let new_versions = diff_new_versions(&index, &result.upstream_versions, cutoff);
-
-    if new_versions.is_empty() {
-        println!(
-            "scanner: {tool_id}: no new versions (score={}, cadence={cadence_days}d)",
-            score_str(score)
-        );
-        return Ok(Scanned::NoChange);
-    }
-
-    let kind = Kind::Scan {
-        date: now.date_naive(),
-    };
-    let activity = Activity {
-        score,
-        cadence_days,
-        signals: result.signals,
-        default_version: result.default_version,
-    };
-    let files = stage::render_files(repo_root, tool_id, &kind, &new_versions, &activity, now)?;
-    Ok(Scanned::Plan(Box::new(Plan {
-        tool_id: tool_id.to_string(),
-        kind,
-        new_versions: new_versions.iter().map(|v| v.version.clone()).collect(),
-        releases: new_versions,
-        now,
-        activity,
-        files,
-    })))
-}
-
-fn diff_new_versions(
-    index: &ToolIndex,
-    upstream: &[UpstreamVersion],
-    cutoff: Option<NaiveDate>,
-) -> Vec<UpstreamVersion> {
-    let existing: HashSet<String> = index.available_versions().into_iter().collect();
-    let mut new_ones: Vec<UpstreamVersion> = upstream
-        .iter()
-        .filter(|v| !existing.contains(&v.version))
-        .filter(|v| match cutoff {
-            // Strictly newer than the latest cataloged release date.
-            // Equal dates are excluded — same-day re-publishes are
-            // almost always already-cataloged versions.
-            Some(c) => v.released_at.date_naive() > c,
-            None => true,
-        })
-        .cloned()
-        .collect();
-    new_ones.sort_by_key(|v| v.released_at);
-    new_ones
-}
-
 /// Whether `npx` can run ajv-cli. Probes with `help`: ajv-cli 5 has no
 /// `--version` flag and exits 2 on it (#438).
 pub(crate) fn which_ajv() -> bool {
@@ -463,7 +363,9 @@ fn score_str(score: activity::Score) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
+    use crate::adapter::UpstreamVersion;
+    use crate::stage::{Activity, Kind};
+    use chrono::{NaiveDate, TimeZone};
     use serde_json::json;
 
     fn git(p: &Path, args: &[&str]) -> String {
@@ -561,12 +463,15 @@ mod tests {
             default_version: None,
         };
         let now = at(2026, 10, 17);
-        let files = stage::render_files(p, id, &kind, &releases, &activity, now).unwrap();
+        let files =
+            stage::render_files(p, id, &kind, &releases, &Default::default(), &activity, now)
+                .unwrap();
         Plan {
             tool_id: id.into(),
             kind,
             new_versions: vec![version.into()],
             releases,
+            pins: Default::default(),
             now,
             activity,
             files,
@@ -1147,6 +1052,200 @@ mod tests {
         assert_eq!(git(p, &["status", "--porcelain"]), "");
     }
 
+    /// A version file with one Tier 2 method.
+    const TIER2_TEMPLATE: &str = r#"{
+        "schemaVersion": 1, "tool": "foo", "version": "0.9.0",
+        "install_methods": [
+            { "name": "x", "platform": { "arch": ["amd64"] },
+              "verification": { "tier": 2, "algorithm": "sha256", "pinned_checksum": "00" },
+              "source_url_template": "https://x/v0.9.0/foo.gz" }
+        ]
+    }"#;
+
+    /// A repo cataloging [`TIER2_TEMPLATE`] and a plan adding 1.0.0 pinned to
+    /// `sha256`, with files rendered to match, as a tampering stage job could.
+    fn tier2_plan(sha256: &str) -> (tempfile::TempDir, Plan) {
+        let repo = catalog_repo();
+        let p = repo.path();
+        write_tool_as(p, "just", None, TIER2_TEMPLATE);
+        git(p, &["add", "."]);
+        git(p, &["commit", "-qm", "tier 2"]);
+        let mut plan = Plan {
+            pins: [("1.0.0".into(), [("x".into(), sha256.into())].into())].into(),
+            ..stage::plan_for_tests()
+        };
+        plan.tool_id = "just".into();
+        plan.new_versions = vec!["1.0.0".into()];
+        plan.releases[0].version = "1.0.0".into();
+        let (kind, rel, act) = (&plan.kind, &plan.releases, &plan.activity);
+        plan.files = stage::render_files(p, "just", kind, rel, &plan.pins, act, plan.now).unwrap();
+        (repo, plan)
+    }
+
+    #[test]
+    fn delivery_rehashes_a_pinned_artifact_from_the_checkouts_url() {
+        let sha = "a".repeat(64);
+        let (repo, plan) = tier2_plan(&sha);
+        let p = repo.path();
+        let mut urls = Vec::new();
+        let hash_of = |url: &str| {
+            urls.push(url.to_string());
+            Ok(sha.clone())
+        };
+        let mut delivered = false;
+        stage::deliver_plan_with(p, &plan, hash_of, |req| {
+            let file = std::fs::read_to_string(p.join("tools/just/versions/1.0.0.json"))?;
+            assert!(file.contains(&sha), "{file}");
+            delivered = true;
+            pr::discard_generated(p, &req.tool_id)?;
+            Ok(pr::Delivery::Opened("https://pr/1".into()))
+        })
+        .unwrap();
+        assert!(delivered);
+        assert_eq!(urls, ["https://x/v1.0.0/foo.gz"]);
+    }
+
+    #[test]
+    fn delivery_refuses_a_tampered_pin_before_writing_anything() {
+        let (repo, plan) = tier2_plan(&"b".repeat(64));
+        let p = repo.path();
+        let real = "a".repeat(64);
+        let err = stage::deliver_plan_with(p, &plan, |_| Ok(real.clone()), no_pr).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "plan for `just`: 1.0.0 amd64 is pinned to {} but https://x/v1.0.0/foo.gz hashes to {real}",
+                "b".repeat(64)
+            )
+        );
+        assert_eq!(git(p, &["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn delivery_refuses_a_plan_whose_artifact_cannot_be_downloaded() {
+        let (repo, plan) = tier2_plan(&"a".repeat(64));
+        let p = repo.path();
+        let hash_of = |_: &str| anyhow::bail!("GET https://x returned 404");
+        let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
+        assert_eq!(err.to_string(), "GET https://x returned 404");
+        assert_eq!(git(p, &["status", "--porcelain"]), "");
+    }
+
+    /// The re-render runs first, so only URLs from this checkout are fetched.
+    #[test]
+    fn delivery_refuses_a_tampered_url_without_downloading_anything() {
+        let (repo, mut plan) = tier2_plan(&"a".repeat(64));
+        let file = plan
+            .files
+            .iter_mut()
+            .find(|f| f.path.ends_with("1.0.0.json"));
+        let file = file.unwrap();
+        let tampered = file.contents.replace("https://x/", "https://evil/");
+        assert_ne!(file.contents, tampered);
+        file.contents = tampered;
+        let hash_of = |url: &str| panic!("downloaded {url}");
+        let err = stage::deliver_plan_with(repo.path(), &plan, hash_of, no_pr).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "plan for `just`: staged files differ from what this checkout renders for its releases"
+        );
+        assert_eq!(git(repo.path(), &["status", "--porcelain"]), "");
+    }
+
+    /// Like ruff: Tier 2, but no adapter here ever checked its checksums.
+    #[test]
+    fn delivery_refuses_pins_for_a_tool_no_adapter_vets() {
+        let (repo, mut plan) = tier2_plan(&"a".repeat(64));
+        let p = repo.path();
+        write_tool_as(p, "ruff", None, TIER2_TEMPLATE);
+        git(p, &["add", "."]);
+        git(p, &["commit", "-qm", "ruff"]);
+        plan.tool_id = "ruff".into();
+        let (kind, rel, act) = (&plan.kind, &plan.releases, &plan.activity);
+        plan.files = stage::render_files(p, "ruff", kind, rel, &plan.pins, act, plan.now).unwrap();
+        let hash_of = |url: &str| panic!("downloaded {url}");
+        let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "plan for `ruff`: it pins checksums, but no adapter vets this tool's"
+        );
+        // Dropping the pins doesn't get it through either.
+        plan.pins.clear();
+        let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
+        assert!(format!("{err:#}").contains("no vetted sha256"), "{err:#}");
+    }
+
+    /// Genuine renders, so nothing but the version rules can refuse them.
+    #[test]
+    fn delivery_refuses_a_version_the_tools_policy_does_not_catalog() {
+        let repo = catalog_repo();
+        let p = repo.path();
+        let versions = p.join("tools/typos/versions");
+        std::fs::create_dir_all(&versions).unwrap();
+        let index = r#"{ "id": "typos", "available": [{ "version": "0.9.0" }] }"#;
+        std::fs::write(p.join("tools/typos/index.json"), index).unwrap();
+        std::fs::write(versions.join("0.9.0.json"), r#"{ "version": "0.9.0" }"#).unwrap();
+        for (version, want) in [
+            (
+                "1.0.0-rc.1",
+                "\"1.0.0-rc.1\" is not a version this tool catalogs",
+            ),
+            ("0.8.0", "0.8.0 is not above every cataloged version"),
+        ] {
+            let kind = Kind::Scan {
+                date: NaiveDate::from_ymd_opt(2026, 10, 17).unwrap(),
+            };
+            let plan = rendered_plan_for(p, "typos", kind, version);
+            let err = stage::deliver_plan(p, &plan, no_pr).unwrap_err();
+            assert_eq!(err.to_string(), format!("plan for `typos`: {want}"));
+        }
+    }
+
+    /// Two versions with two methods each, where only the very last pin is bad.
+    #[test]
+    fn delivery_rehashes_every_version_and_method() {
+        let (repo, mut plan) = tier2_plan(&"a".repeat(64));
+        let p = repo.path();
+        let mut template: serde_json::Value = serde_json::from_str(TIER2_TEMPLATE).unwrap();
+        let methods = template["install_methods"].as_array_mut().unwrap();
+        let mut arm = methods[0].clone();
+        arm["name"] = "y".into();
+        arm["platform"]["arch"] = serde_json::json!(["arm64"]);
+        arm["source_url_template"] = "https://x/v0.9.0/foo-arm.gz".into();
+        methods.push(arm);
+        write_tool_as(p, "just", None, &template.to_string());
+        git(p, &["commit", "-qam", "two methods"]);
+
+        let mut second = plan.releases[0].clone();
+        second.version = "1.1.0".into();
+        plan.releases.push(second);
+        plan.new_versions.push("1.1.0".into());
+        let sha = "a".repeat(64);
+        let methods = || [("x".into(), sha.clone()), ("y".into(), sha.clone())].into();
+        plan.pins = [("1.0.0".into(), methods()), ("1.1.0".into(), methods())].into();
+        let (kind, rel, act) = (&plan.kind, &plan.releases, &plan.activity);
+        plan.files = stage::render_files(p, "just", kind, rel, &plan.pins, act, plan.now).unwrap();
+
+        let last = "https://x/v1.1.0/foo-arm.gz";
+        let real = "c".repeat(64);
+        let hash_of = |url: &str| Ok(if url == last { &real } else { &sha }.clone());
+        let err = stage::deliver_plan_with(p, &plan, hash_of, no_pr).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            format!("plan for `just`: 1.1.0 arm64 is pinned to {sha} but {last} hashes to {real}")
+        );
+        assert_eq!(git(p, &["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn delivery_refuses_a_tier2_plan_without_pins() {
+        let (repo, mut plan) = tier2_plan(&"b".repeat(64));
+        plan.pins.clear();
+        let hash_of = |_: &str| panic!("nothing to download");
+        let err = stage::deliver_plan_with(repo.path(), &plan, hash_of, no_pr).unwrap_err();
+        assert!(format!("{err:#}").contains("no vetted sha256"), "{err:#}");
+    }
+
     #[test]
     fn stage_and_dry_run_flags_are_exclusive() {
         let err =
@@ -1167,21 +1266,6 @@ mod tests {
         Utc.with_ymd_and_hms(year, month, day, 0, 0, 0).unwrap()
     }
 
-    fn make_index() -> ToolIndex {
-        ToolIndex {
-            id: "rust".to_string(),
-            source_repo: None,
-            raw: json!({
-                "available": [
-                    { "version": "1.93.0" },
-                    { "version": "1.94.0" },
-                    { "version": "1.95.0" }
-                ]
-            }),
-            path: PathBuf::from("/tmp/index.json"),
-        }
-    }
-
     #[test]
     fn fail_if_any_passes_a_clean_run() {
         assert!(fail_if_any(&[]).is_ok());
@@ -1191,59 +1275,5 @@ mod tests {
     fn fail_if_any_names_every_failed_tool() {
         let err = fail_if_any(&["rust".to_string(), "gcc".to_string()]).unwrap_err();
         assert_eq!(err.to_string(), "scan failed for: rust, gcc");
-    }
-
-    #[test]
-    fn diff_new_versions_skips_existing_and_sorts_by_release_date() {
-        let upstream = vec![
-            UpstreamVersion {
-                version: "1.95.0".to_string(),
-                released_at: at(2026, 4, 16),
-                channel: "stable".to_string(),
-            },
-            UpstreamVersion {
-                version: "1.96.0".to_string(),
-                released_at: at(2026, 5, 28),
-                channel: "stable".to_string(),
-            },
-            UpstreamVersion {
-                version: "1.95.1".to_string(),
-                released_at: at(2026, 4, 30),
-                channel: "stable".to_string(),
-            },
-        ];
-        let new = diff_new_versions(&make_index(), &upstream, None);
-        let ids: Vec<&str> = new.iter().map(|v| v.version.as_str()).collect();
-        assert_eq!(ids, vec!["1.95.1", "1.96.0"]);
-    }
-
-    #[test]
-    fn diff_new_versions_applies_release_date_cutoff() {
-        // Regression test for the live dry-run finding: upstream lists
-        // every version it ever shipped, and without a cutoff the
-        // scanner would treat every pre-Jan-2026 release as "new".
-        // Cutoff = latest cataloged release date; entries on or before
-        // the cutoff are filtered out.
-        let cutoff = NaiveDate::from_ymd_opt(2026, 4, 16).unwrap();
-        let upstream = vec![
-            UpstreamVersion {
-                version: "1.30.0".to_string(),
-                released_at: at(2018, 10, 25),
-                channel: "stable".to_string(),
-            },
-            UpstreamVersion {
-                version: "1.94.5".to_string(),
-                released_at: at(2026, 4, 17),
-                channel: "stable".to_string(),
-            },
-            UpstreamVersion {
-                version: "1.96.0".to_string(),
-                released_at: at(2026, 5, 28),
-                channel: "stable".to_string(),
-            },
-        ];
-        let new = diff_new_versions(&make_index(), &upstream, Some(cutoff));
-        let ids: Vec<&str> = new.iter().map(|v| v.version.as_str()).collect();
-        assert_eq!(ids, vec!["1.94.5", "1.96.0"]);
     }
 }
