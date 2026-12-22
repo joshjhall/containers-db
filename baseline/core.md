@@ -35,8 +35,13 @@ CI                             →  just recipe (how)  →  tool
 - **Staged-file scope.** A file-taking recipe is `name *files` under
   `set positional-arguments`. The hook passes `{staged_files}`; with no
   arguments the recipe runs on the whole tree, chosen by exactly **one**
-  `git ls-files '<pattern>'…` line. Files expand as `"$@"`, so paths with spaces
-  survive.
+  `git ls-files -z '<pattern>'…` line. Files expand as `"$@"`, so paths with
+  spaces survive.
+- **Whole-tree list.** Every recipe builds it the same way: `git ls-files -z`
+  into a temp file, read back NUL-delimited. Without `-z`, git quotes a
+  non-ASCII name into a path that does not exist. The temp file lets a git
+  failure fail the recipe, which `< <(git …)` would hide. A tracked file that is
+  gone from the working tree is skipped; a dangling symlink is not.
 - **Names.** Fixers are `fmt-*` and write in place; checkers are `lint-*` or
   `*-check` and only report. Only a fixer's hook gets `stage_fixed: true`.
 - **What stays in the hook.** `glob:`, `exclude:`, `skip:`, and `stage_fixed`.

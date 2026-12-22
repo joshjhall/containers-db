@@ -66,6 +66,7 @@ ruff/uv `required-version`) are generated from the catalog by
 | `tests/baseline/validate-slices.sh`    | Slices conform to the contract; config fences match templates |
 | `tests/baseline/rust-slice.test.sh`    | The Rust slice's pins, hook guards and CI jobs agree with each other |
 | `tests/baseline/validate-templates.sh` | Manifest, fence parity, render behavior, rendered-repo hooks |
+| `tests/baseline/whole-tree-recipes.test.sh` | A recipe with no arguments checks every tracked file that exists, whatever its name |
 | `tests/baseline/render-parity.test.sh` | Every slice × CI render equals its golden (`--update` regenerates) |
 | `tests/baseline/validate-platform.sh`  | `platform/` parses; GitHub requires the CI template's `merge-gate`; labels |
 | `tests/baseline/validate-platform-mutations.test.sh` | Each single break of the spec or CI template fails `validate-platform.sh` |

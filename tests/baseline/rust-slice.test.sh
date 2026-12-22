@@ -274,7 +274,7 @@ member_problems() {
 recipe_problems() {
     local dir="$WORKDIR/fmt" recipe flag got
     command rm -rf "$dir"
-    command mkdir -p "$dir/bin" "$dir/repo/tests"
+    command mkdir -p "$dir/bin" "$dir/repo/tests" "$dir/tmp"
     fence_after_label justfile "$1" >"$dir/recipes"
     { command printf 'set positional-arguments\n\n' && command cat "$dir/recipes"; } >"$dir/repo/justfile"
     command printf '\ntest *args:\n    cd / && bash "{{ justfile_directory() }}/tests/run.sh" "$@"\n' >>"$dir/repo/justfile"
@@ -293,9 +293,12 @@ recipe_problems() {
         got="$(recipe_run "$dir" "$recipe")"
         [ -z "$got" ] || command printf '%s with no Rust files ran rustfmt: %s\n' "$recipe" "$got"
         command mkdir -p "$dir/repo/src"
-        command touch "$dir/repo/a b.rs" "$dir/repo/src/lib.rs" "$dir/repo/untracked.rs"
-        repo_git "$dir" add "a b.rs" src/lib.rs
-        same "$recipe with no arguments" "rustfmt${flag}[--][a b.rs][src/lib.rs]" "$(recipe_run "$dir" "$recipe")"
+        command touch "$dir/repo/a b.rs" "$dir/repo/src/lib.rs" "$dir/repo/untracked.rs" "$dir/repo/é.rs" "$dir/repo/gone.rs"
+        command ln -sf nowhere "$dir/repo/link.rs"
+        repo_git "$dir" add "a b.rs" src/lib.rs é.rs gone.rs link.rs
+        # Deleted but not staged: git still lists it.
+        command rm "$dir/repo/gone.rs"
+        same "$recipe with no arguments" "rustfmt${flag}[--][a b.rs][link.rs][src/lib.rs][é.rs]" "$(recipe_run "$dir" "$recipe")"
     done
     same "fmt-rs with one file" "rustfmt[--][a b.rs]" "$(recipe_run "$dir" fmt-rs "a b.rs")"
     same lint-rs "cargo[clippy][--workspace][--all-targets][--locked][--][-D][warnings]" "$(recipe_run "$dir" lint-rs)"
@@ -315,6 +318,7 @@ recipe_problems() {
             *) command printf '%s passes when git fails\n' "$recipe" ;;
         esac
     done
+    [ -z "$(command ls -A "$dir/tmp")" ] || command printf 'a recipe leaves a temporary file\n'
 }
 
 repo_git() { (cd "$1/repo" && shift && env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git "$@"); }
@@ -329,7 +333,7 @@ recipe_run() {
     shift
     : >"$dir/log"
     (cd "$dir/repo" && env -u BASH_ENV -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
-        STUB_ROOT="$dir/repo" STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" PATH="${STUB_PATH:-}$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
+        TMPDIR="$dir/tmp" STUB_ROOT="$dir/repo" STUB_LOG="$dir/log" STUB_EXIT="${STUB_EXIT:-0}" PATH="${STUB_PATH:-}$dir/bin:$PATH" just "$@" >/dev/null 2>&1) ||
         command printf 'just %s failed' "$*"
     command cat "$dir/log"
 }
@@ -507,8 +511,15 @@ test_fixture_recipes() {
     broken recipe_problems $'cd "$ROOT"\n' '' 'got "outside the repo root: cargo[test]'
     broken recipe_problems 'cargo clippy' 'rustfmt clippy' 'lint-rs: want'
     broken recipe_problems 'rustfmt --check -- "$@"' 'cargo --check -- "$@"' 'fmt-rs-check with no arguments: want'
-    broken recipe_problems "git ls-files '*.rs')" "git ls-files '*.rs' || true)" 'fmt-rs passes when git fails'
-    broken recipe_problems $'pipefail\n    list="$(git ls-files \'*.rs\')"' $'pipefail\n    list="$(git ls-files \'*.rs\' || true)"' 'fmt-rs-check passes when git fails'
+    # The first match is in fmt-rs; `\n    ` and four spaces reach fmt-rs-check's.
+    local at
+    for at in 'fmt-rs|        ' $'fmt-rs-check|\n    '; do
+        broken recipe_problems "${at#*|}git ls-files -z '*.rs' >\"\$list\"" "${at#*|}git ls-files -z '*.rs' >\"\$list\" || true" "${at%%|*} passes when git fails"
+        broken recipe_problems "${at#*|}git ls-files -z" "${at#*|}git ls-files" "${at%%|*} with no arguments: want"
+        broken recipe_problems "${at#*|}while IFS= read -r -d '' f; do if [ -e \"\$f\" ] || [ -L \"\$f\" ]" "${at#*|}while IFS= read -r -d '' f; do if [ -n \"\$f\" ]" "${at%%|*} with no arguments: want"
+        broken recipe_problems "${at#*|}while IFS= read -r -d '' f; do if [ -e \"\$f\" ] || [ -L \"\$f\" ]" "${at#*|}while IFS= read -r -d '' f; do if [ -e \"\$f\" ]" "${at%%|*} with no arguments: want"
+        broken recipe_problems "${at#*|}trap 'rm -f \"\$list\"' EXIT" "${at#*|}:" 'a recipe leaves a temporary file'
+    done
     broken recipe_problems '-- -D warnings' '-- -D warnings || true' 'lint-rs passes when its tool fails'
     broken recipe_problems '    cargo deny --locked' '    -cargo deny --locked' 'deny-rs passes when its tool fails'
     broken recipe_problems 'rustfmt --check -- "$@"' 'rustfmt --check -- "$@" || true' 'fmt-rs-check passes when its tool fails'
@@ -518,7 +529,7 @@ test_fixture_recipes() {
     broken recipe_problems 'cargo deny --locked check' 'cargo deny check' 'deny-rs: want'
     broken recipe_problems 'cargo test --workspace --locked "$@"' 'cargo test --workspace --locked' 'tests/run.sh with an argument: want'
     broken recipe_problems 'cargo test --workspace --locked "$@"' 'cargo test "$@"' 'tests/run.sh: want'
-    broken recipe_problems "git ls-files '*.rs'" "git ls-files 'src/*.rs'" 'fmt-rs with no arguments: want'
+    broken recipe_problems "git ls-files -z '*.rs'" "git ls-files -z 'src/*.rs'" 'fmt-rs with no arguments: want'
 }
 
 test_fixture_parse() {
@@ -531,7 +542,7 @@ test_fixture_parse() {
 test_fixture_layering() {
     have_tools || return 0
     broken layering_problems 'run: just lint-rs' 'run: cargo clippy' 'does not call just: cargo clippy'
-    broken layering_problems "git ls-files '*.rs'" "git ls-files 'src/*.rs'" "!= recipe 'fmt-rs'"
+    broken layering_problems "git ls-files -z '*.rs'" "git ls-files -z 'src/*.rs'" "!= recipe 'fmt-rs'"
     broken layering_problems 'lint-rs:' 'lint-rust:' "calls recipe 'lint-rs', which the justfile does not define"
 }
 

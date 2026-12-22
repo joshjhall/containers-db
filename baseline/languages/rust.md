@@ -257,8 +257,10 @@ fmt-rs *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        list="$(git ls-files '*.rs')"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z '*.rs' >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     [ "$#" -eq 0 ] || rustfmt -- "$@"
 
@@ -267,8 +269,10 @@ fmt-rs *files:
 fmt-rs-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    list="$(git ls-files '*.rs')"
-    while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+    list="$(mktemp)"
+    trap 'rm -f "$list"' EXIT
+    git ls-files -z '*.rs' >"$list"
+    while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     [ "$#" -eq 0 ] || rustfmt --check -- "$@"
 
 # Lint the whole Rust workspace, tests and examples included. Warnings fail.
