@@ -1,6 +1,7 @@
 //! The build script's tree walk (run over `templates/` and `platform/`), tested
 //! on scratch trees. `walk.rs` is the same file `build.rs` compiles, so
-//! deleting any refusal assert there fails a test here.
+//! deleting any refusal assert or `rerun-if-changed` directive there fails a
+//! test here.
 
 #[path = "../walk.rs"]
 mod walk;
@@ -50,7 +51,7 @@ fn path_of(s: &Scratch, rel: &str) -> PathBuf {
 
 fn collect_under(root: &Path) -> Vec<String> {
     let mut out = Vec::new();
-    walk::collect_files(root, root, &mut out);
+    walk::collect_files(root, root, &mut out, &mut std::io::sink());
     out.sort();
     out
 }
@@ -115,7 +116,7 @@ fn paths_are_relative_to_root_not_dir() {
     s.file("top/inner/f.txt");
     let mut out = Vec::new();
     let root: &Path = &s.0;
-    walk::collect_files(root, &root.join("top"), &mut out);
+    walk::collect_files(root, &root.join("top"), &mut out, &mut std::io::sink());
     assert_eq!(out, ["top/inner/f.txt"]);
 }
 
@@ -139,6 +140,30 @@ fn socket_in_platform_tree_is_refused() {
     let s = Scratch::new("psck");
     s.file("platform/github.yml");
     let root = path_of(&s, "platform");
+    let _listener = std::os::unix::net::UnixListener::bind(root.join("s.sock")).unwrap();
+    collect_under(&root);
+}
+
+/// The same refusals on a root named `templates`, the other tree `build.rs`
+/// walks, so neither name can be hardcoded into the message.
+#[cfg(unix)]
+#[test]
+#[should_panic(expected = "refusing symlink in templates: ")]
+fn symlink_in_templates_tree_is_refused() {
+    let s = Scratch::new("tlnk");
+    s.file("templates/manifest.tsv");
+    let root = path_of(&s, "templates");
+    std::os::unix::fs::symlink(root.join("manifest.tsv"), root.join("link.tsv")).unwrap();
+    collect_under(&root);
+}
+
+#[cfg(unix)]
+#[test]
+#[should_panic(expected = "refusing non-regular file in templates: ")]
+fn socket_in_templates_tree_is_refused() {
+    let s = Scratch::new("tsck");
+    s.file("templates/manifest.tsv");
+    let root = path_of(&s, "templates");
     let _listener = std::os::unix::net::UnixListener::bind(root.join("s.sock")).unwrap();
     collect_under(&root);
 }
@@ -167,4 +192,36 @@ fn platform_tree_paths_are_relative_to_platform() {
         collect_under(&path_of(&s, "platform")),
         ["github.yml", "labels.yml"]
     );
+}
+
+/// Every directory and file in a tree gets its own `rerun-if-changed`, the root
+/// included. A missing directory directive would leave a stale table after a file
+/// is added there in an incremental build.
+#[test]
+fn every_directory_and_file_is_watched() {
+    for tree in ["templates", "platform"] {
+        let s = Scratch::new("watch");
+        s.file(&format!("{tree}/top.txt"));
+        s.file(&format!("{tree}/sub/deep/f.txt"));
+        let root = path_of(&s, tree);
+
+        let mut directives = Vec::new();
+        let table = walk::embed_table(&root, &mut directives);
+
+        let directives = String::from_utf8(directives).expect("directives are UTF-8");
+        let mut watched: Vec<&str> = directives.lines().collect();
+        watched.sort_unstable();
+        let expected = ["", "/sub", "/sub/deep", "/sub/deep/f.txt", "/top.txt"]
+            .map(|rel| format!("cargo:rerun-if-changed={}{rel}", root.display()));
+        assert_eq!(watched, expected, "wrong watch set for {tree}/");
+
+        let entry = |rel: &str| {
+            let abs = root.join(rel);
+            format!("    ({rel:?}, include_bytes!({abs:?}) as &[u8]),\n")
+        };
+        assert_eq!(
+            table,
+            format!("&[\n{}{}]", entry("sub/deep/f.txt"), entry("top.txt"))
+        );
+    }
 }

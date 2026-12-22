@@ -1,19 +1,60 @@
-//! The tree walk behind the embedded tables (`templates/` and `platform/`). It
-//! lives outside `src/` so it stays out of the library API. `build.rs` and
-//! `tests/walk.rs` both pull it in with `#[path]`, so the test checks the
-//! refusals the build actually runs.
+//! The tree walk and table generation behind the embedded tables (`templates/`
+//! and `platform/`). It lives outside `src/` so it stays out of the library API.
+//! `build.rs` and `tests/walk.rs` both pull it in with `#[path]`, so the test
+//! checks the refusals and the cargo directives the build actually runs.
 //! (`tests/embed.rs` keeps its own separate walk on purpose.)
 
+use std::fmt::Write as _;
+use std::io;
 use std::path::Path;
 
+/// The `&[(path, bytes)]` literal for every file under `root`.
+///
+/// The `cargo:rerun-if-changed` directives go to `directives`: stdout in the
+/// build script, a buffer in the tests. `root` and every directory under it are
+/// watched so an added file reruns the build script. Without that, an
+/// incremental build would keep a table that lacks the new file.
+pub fn embed_table(root: &Path, directives: &mut impl io::Write) -> String {
+    watch(root, directives);
+
+    let mut files = Vec::new();
+    collect_files(root, root, &mut files, directives);
+    files.sort();
+
+    let mut table = String::from("&[\n");
+    for rel in &files {
+        let abs = root.join(rel);
+        watch(&abs, directives);
+        let _ = writeln!(
+            table,
+            "    ({rel:?}, include_bytes!({:?}) as &[u8]),",
+            abs.to_string_lossy()
+        );
+    }
+    table.push(']');
+    table
+}
+
+/// Tell cargo to rerun the build script when `path` changes.
+fn watch(path: &Path, directives: &mut impl io::Write) {
+    writeln!(directives, "cargo:rerun-if-changed={}", path.display())
+        .unwrap_or_else(|e| panic!("failed to emit directive for {}: {e}", path.display()));
+}
+
 /// Recursively collect files under `dir`, as `/`-separated paths relative to
-/// `root`. Directories are watched too, so an added or removed file reruns the
-/// build script. A symlink is refused: the table must hold the committed bytes,
-/// not whatever a link happens to point at on the build host. Any other
-/// non-regular entry (FIFO, socket, device) is refused for the same reason.
+/// `root`. Each directory below `dir` gets a watch directive on `directives`, so
+/// an added or removed file reruns the build script. A symlink is refused: the
+/// table must hold the committed bytes, not whatever a link happens to point at
+/// on the build host. Any other non-regular entry (FIFO, socket, device) is
+/// refused for the same reason.
 /// So is a `root` that is itself a symlink, which `read_dir` would follow.
 /// Each refusal names the tree (the last component of `root`, e.g. `platform`).
-pub fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
+pub fn collect_files(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<String>,
+    directives: &mut impl io::Write,
+) {
     let tree = root.file_name().map_or_else(
         || root.display().to_string(),
         |n| n.to_string_lossy().into_owned(),
@@ -39,8 +80,8 @@ pub fn collect_files(root: &Path, dir: &Path, out: &mut Vec<String>) {
             path.display()
         );
         if kind.is_dir() {
-            println!("cargo:rerun-if-changed={}", path.display());
-            collect_files(root, &path, out);
+            watch(&path, directives);
+            collect_files(root, &path, out, directives);
         } else {
             assert!(
                 kind.is_file(),
