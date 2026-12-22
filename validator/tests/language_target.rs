@@ -130,12 +130,27 @@ fn rule_8_accepts_the_catalogued_entries() {
 }
 
 #[test]
-fn rule_8_accepts_an_exact_pin_on_the_language() {
+fn rule_8_accepts_pinned_and_platform_narrowed_edges() {
+    for edge in [
+        json!({ "tool": "ruby", "version": "4.0.10" }),
+        json!({ "tool": "ruby", "version_constraint": ">=2.7.0", "platforms": ["debian"] }),
+    ] {
+        let tmp = ruby_catalog();
+        let file = version_file(&tmp, "rubocop", "1.93.0");
+        set(&file, "/requires", json!([edge]));
+        assert_eq!(diagnostics(tmp.path()), [""; 0], "{edge}");
+    }
+}
+
+#[test]
+fn rule_8_rejects_an_id_that_differs_from_its_directory() {
     let tmp = ruby_catalog();
-    let file = version_file(&tmp, "rubocop", "1.93.0");
-    let pin = json!([{ "tool": "ruby", "version": "4.0.10" }]);
-    set(&file, "/requires", pin);
-    assert_eq!(diagnostics(tmp.path()), [""; 0]);
+    let index = tmp.path().join("tools/rubocop/index.json");
+    set(&index, "/id", "rubocop2".into());
+    assert_eq!(
+        diagnostics(tmp.path()),
+        ["tools/rubocop/index.json:/id: id `rubocop2` differs from its directory name"]
+    );
 }
 
 /// A copied file that still names another tool is judged by its directory.

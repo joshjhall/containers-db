@@ -272,7 +272,7 @@
               "pattern": "^[A-Za-z0-9_/-]+(\\.[A-Za-z0-9_/-]+)*$"
             },
             "format": {
-              "description": "Template for the setting's value. Placeholders: `{major}`, `{minor}`, and `{version}` (the full version string). `{major}.{minor}` renders Ruby 4.0.10 as `4.0`; ruff's `target-version` would be `py{major}{minor}`. At least one placeholder is required, since a constant would not follow the language version. Literal text is limited to letters, digits, `.`, `_` and `-`, so a rendered value cannot add lines or syntax to the config file.",
+              "description": "Template for the setting's value. Placeholders: `{major}`, `{minor}`, and `{version}` (the full version string). `{major}.{minor}` renders Ruby 4.0.10 as `4.0`; ruff's `target-version` would be `py{major}{minor}`. At least one placeholder is required, since a constant would not follow the language version. Literal text is limited to letters, digits, `.`, `_` and `-`, so the template itself cannot add lines or syntax to the config file. `{version}` expands to the version as written, which this pattern does not check.",
               "type": "string",
               "pattern": "^[A-Za-z0-9._-]*(\\{(major|minor|version)\\}[A-Za-z0-9._-]*)+$"
             }

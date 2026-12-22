@@ -34,6 +34,8 @@
 //!      entry, and every version of the tool has a hard `requires[]` edge
 //!      on it. The resolver treats a missing edge as "works with any
 //!      version", so an omission would silently pick an incompatible tool.
+//!      The index's `id` must also match its directory, which is how the
+//!      version files are found.
 
 use std::path::{Path, PathBuf};
 

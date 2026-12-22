@@ -43,7 +43,10 @@ fn repo(docs: &[Doc]) -> (TempDir, Vec<PathBuf>) {
 }
 
 fn diagnostics(docs: &[Doc]) -> Vec<String> {
-    let (tmp, _) = repo(docs);
+    diagnostics_in(&repo(docs).0)
+}
+
+fn diagnostics_in(tmp: &TempDir) -> Vec<String> {
     let cat = catalog::load(tmp.path()).unwrap();
     rules::check_all(tmp.path(), &cat, None)
         .unwrap()
@@ -52,8 +55,8 @@ fn diagnostics(docs: &[Doc]) -> Vec<String> {
         .collect()
 }
 
-/// The one diagnostic must name every conflicting edge, so a reader can find
-/// each side.
+/// The one diagnostic must name each conflicting range, so a reader can find
+/// every side.
 fn assert_unsatisfiable(docs: &[Doc], edges: &str) {
     assert_eq!(
         diagnostics(docs),
@@ -165,6 +168,46 @@ fn an_unparseable_edge_leaves_only_the_parse_diagnostic() {
     assert!(
         found[0].contains("unparseable constraint `>>1`"),
         "{found:?}"
+    );
+}
+
+/// An unparseable edge silences its own target only.
+#[test]
+fn an_unparseable_edge_does_not_hide_another_targets_conflict() {
+    let (tmp, files) = repo(&[("cli_a", "1.0.0", &[]), ("cli_b", "1.0.0", &[])]);
+    for (file, requires) in files.iter().zip([
+        json!([
+            { "tool": "cli_b", "version_constraint": ">>1" },
+            { "tool": "cli_c", "version_constraint": ">=2.0" }
+        ]),
+        json!([{ "tool": "cli_c", "version_constraint": "<1.0" }]),
+    ]) {
+        let doc = json!({ "requires": requires, "install_methods": [] });
+        fs::write(file, doc.to_string()).unwrap();
+    }
+    let found = diagnostics_in(&tmp);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(
+        found[0].contains("unparseable constraint `>>1`"),
+        "{found:?}"
+    );
+    assert!(
+        found[1].contains("intersection on `cli_c` is unsatisfiable"),
+        "{found:?}"
+    );
+}
+
+/// Releases that repeat a range are named once, by the first of them.
+#[test]
+fn a_repeated_range_is_named_once() {
+    assert_unsatisfiable(
+        &[
+            ("cli_a", "1.0.0", &["<2.0"]),
+            ("cli_a", "2.0.0", &["<2.0"]),
+            ("cli_c", "1.0.0", &[">=3.0"]),
+        ],
+        "tools/cli_a/versions/1.0.0.json:/requires/0 (<2.0); \
+         tools/cli_c/versions/1.0.0.json:/requires/0 (>=3.0)",
     );
 }
 
