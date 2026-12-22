@@ -484,4 +484,74 @@ mod tests {
             .collect();
         assert_eq!(pre, ["conform"]);
     }
+
+    /// Runs in a child so that `GITHUB_TOKEN` can be set.
+    #[test]
+    fn downloads_never_carry_the_token() {
+        crate::tests::run_with_env(
+            "adapters::github_releases::tests::downloads_never_carry_the_token_child",
+            tempfile::tempdir().unwrap().path(),
+            &[("GITHUB_TOKEN", std::path::Path::new("not-a-real-token"))],
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "run by downloads_never_carry_the_token"]
+    async fn downloads_never_carry_the_token_child() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        assert!(crate::tests::in_child());
+        let server = MockServer::start().await;
+        let release = serde_json::json!({ "assets": [{ "name": "a" }, { "name": "SHA256SUMS" }] });
+        // sha256 of `artifact`.
+        let hash = "c7c5c1d70c5dec4416ab6158afd0b223ef40c29b1dc1f97ed9428b94d4cadb1c";
+        for (at, response) in [
+            (
+                "/repos/o/r/releases/tags/v1",
+                ResponseTemplate::new(200).set_body_json(release),
+            ),
+            (
+                "/o/r/releases/download/v1/SHA256SUMS",
+                ResponseTemplate::new(200).set_body_string(format!("{hash}  a")),
+            ),
+            (
+                "/o/r/releases/download/v1/a",
+                ResponseTemplate::new(200).set_body_string("artifact"),
+            ),
+        ] {
+            Mock::given(path(at))
+                .respond_with(response)
+                .mount(&server)
+                .await;
+        }
+        let policy = Policy {
+            evidence: Evidence::Publisher,
+            prereleases: false,
+        };
+        let url = "https://github.com/o/r/releases/download/v1/a".to_string();
+        let method = Tier2Method {
+            position: 0,
+            name: "x".into(),
+            arch: "amd64".into(),
+            url_template: url.clone(),
+            url,
+        };
+        let adapter = GithubReleasesAdapter::with_base(policy, &server.uri()).unwrap();
+        assert_eq!(adapter.vet("o", "r", &method).await.unwrap(), hash);
+        let sent: Vec<(String, bool)> = server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| (r.url.path().into(), r.headers.contains_key("authorization")))
+            .collect();
+        assert_eq!(
+            sent,
+            [
+                ("/repos/o/r/releases/tags/v1".into(), true),
+                ("/o/r/releases/download/v1/SHA256SUMS".into(), false),
+                ("/o/r/releases/download/v1/a".into(), false),
+            ]
+        );
+    }
 }

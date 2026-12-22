@@ -382,6 +382,49 @@ async fn refuses_a_url_outside_the_source_repo() {
     }
 }
 
+/// Each arch gets its own artifact's hash, and one bad arch refuses the
+/// version, naming that arch.
+#[tokio::test]
+async fn pins_every_method_and_refuses_the_version_if_one_is_bad() {
+    const ARM: &str = "t-1.1.0-aarch64.gz";
+    // sha256 of `arm artifact`.
+    const ARM_HASH: &str = "4c3eb99d758cad876945e05ddfbaba09f309c037d6cdbee354cde02729475829";
+    for (stated, ok) in [(ARM_HASH, true), (GOOD, false)] {
+        let server = MockServer::start().await;
+        let arm = json!({ "name": ARM, "digest": format!("sha256:{stated}") });
+        release(
+            &server,
+            json!([digest(GOOD), arm]),
+            &[(ARM, "arm artifact")],
+        )
+        .await;
+        let base = "https://github.com/o/r/releases/download/v1.1.0";
+        let methods = [
+            method_at(&format!("{base}/{ASSET}")),
+            Tier2Method {
+                position: 1,
+                name: "demo-arm64".into(),
+                arch: "arm64".into(),
+                ..method_at(&format!("{base}/{ARM}"))
+            },
+        ];
+        let adapter =
+            GithubReleasesAdapter::with_base(policy(Evidence::GithubDigest), &server.uri())
+                .unwrap();
+        let result = adapter.pin(&index(), "1.1.0", &methods).await;
+        if ok {
+            let pins = result.unwrap();
+            assert_eq!(pins.len(), 2);
+            assert_eq!(pins["demo-amd64"], GOOD);
+            assert_eq!(pins["demo-arm64"], ARM_HASH);
+        } else {
+            let err = refusal(result.map(|_| String::new()));
+            assert!(err.starts_with("demo 1.1.0 arm64: "), "{err}");
+            assert!(err.contains(GOOD) && err.contains(ARM_HASH), "{err}");
+        }
+    }
+}
+
 /// Every registered tool's real catalog entry can be moved to a new version:
 /// its URLs carry the version, sit in `source_repo`, and are the shape its
 /// evidence policy needs.

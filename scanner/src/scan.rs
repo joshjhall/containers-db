@@ -486,4 +486,47 @@ mod tests {
             )
         );
     }
+
+    /// [`Stub`] with the default ordering, as go, node and rust have.
+    struct ByDate(Vec<UpstreamVersion>);
+
+    #[async_trait::async_trait]
+    impl Adapter for ByDate {
+        async fn fetch(&self, _: &ToolIndex) -> anyhow::Result<AdapterResult> {
+            Ok(AdapterResult {
+                upstream_versions: self.0.clone(),
+                signals: Default::default(),
+                source_archived: false,
+                default_version: None,
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_scan_by_date_starts_from_the_last_cataloged_release() {
+        let tmp = tier2_catalog();
+        let file = json!({ "version": "1.0.0", "released": "2026-03-01" });
+        let path = tmp.path().join("tools/demo/versions/1.0.0.json");
+        std::fs::write(path, file.to_string()).unwrap();
+        let release = |version: &str, month, day| UpstreamVersion {
+            version: version.into(),
+            released_at: at(2026, month, day),
+            channel: "stable".into(),
+        };
+        // 0.9.1 is a later patch to an older line; 1.0.1 came the same day.
+        let adapter = ByDate(vec![
+            release("0.8.0", 1, 1),
+            release("1.0.1", 3, 1),
+            release("1.1.0", 5, 1),
+            release("0.9.1", 4, 1),
+        ]);
+        let (scanned, refused) = scan_one(tmp.path(), "demo", Arc::new(adapter), at(2026, 6, 1))
+            .await
+            .unwrap();
+        let Scanned::Plan(plan) = scanned else {
+            panic!("expected a plan");
+        };
+        assert_eq!(plan.new_versions, ["0.9.1", "1.1.0"]);
+        assert_eq!(refused, None);
+    }
 }
