@@ -1,16 +1,26 @@
 {
-  "schemaVersion": 1,
-  "id": "just",
-  "display_name": "just",
-  "kind": "cli",
-  "homepage": "https://github.com/casey/just",
-  "source_repo": "https://github.com/casey/just",
-  "license": "CC0-1.0",
   "activity": {
-    "score": "very-active",
-    "scan_cadence_days": 30,
-    "scanned_at": "2026-11-17T00:00:00Z"
+    "scan_cadence_days": 7,
+    "scanned_at": "2026-12-22T19:46:33Z",
+    "score": "active",
+    "signals": {
+      "last_commit_at": "2026-12-22T19:46:28Z",
+      "last_release_at": "2026-12-20T03:39:28Z",
+      "open_advisories": 0,
+      "releases_last_90d": 2
+    }
   },
+  "available": [
+    {
+      "version": "1.58.0"
+    },
+    {
+      "version": "1.59.0"
+    },
+    {
+      "version": "1.60.0"
+    }
+  ],
   "channels": {
     "stable": {
       "default": true,
@@ -18,11 +28,13 @@
     }
   },
   "default_version": "1.58.0",
-  "available": [
-    {
-      "version": "1.58.0"
-    }
-  ],
+  "display_name": "just",
+  "homepage": "https://github.com/casey/just",
+  "id": "just",
+  "kind": "cli",
+  "license": "CC0-1.0",
+  "schemaVersion": 1,
+  "source_repo": "https://github.com/casey/just",
   "validation_tiers": {
     "tier2": {
       "available": true,
