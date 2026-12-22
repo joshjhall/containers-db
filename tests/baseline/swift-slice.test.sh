@@ -64,6 +64,9 @@ pin_problems() {
     same "swift table row" "$swift" "$(table_pin swift "$slice")"
     same "swift-format table row" "$swift" "$(table_pin swift-format "$slice")"
 
+    # The macOS decision names the Xcode that has the pinned Swift.
+    same "Swift in the macOS decision" "$swift" "$(command sed -n 's/.*[^0-9.]\([0-9.]*\) comes with Xcode .*/\1/p' "$slice")"
+
     # SwiftPM reads the version only from the first line.
     floor="$(fence_after_label Package.swift "$slice" | command sed -n '1s|^// swift-tools-version: ||p')"
     same "oldest Swift table row" "$floor (floor)" "$(table_pin "oldest Swift" "$slice")"
@@ -416,6 +419,7 @@ test_slice() {
 # --- Fixtures: every check must fire -----------------------------------------
 
 test_fixture_pins() {
+    broken pin_problems '6.4.4 comes with Xcode' '6.4.3 comes with Xcode' 'Swift in the macOS decision'
     broken pin_problems $'\n6.4.4\n' $'\n6.4.5\n' 'swift table row: want "6.4.5", got "6.4.4"'
     broken pin_problems $'\n6.4.4\n' $'\n6.4.5\n' 'swift-format table row: want "6.4.5"'
     broken pin_problems $'\n6.4.4\n' $'\n6.4\n' '.swift-version is not an exact version: "6.4"'
