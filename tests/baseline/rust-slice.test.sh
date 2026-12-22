@@ -232,7 +232,10 @@ config_problems() {
     local want got label
     want="$(
         command cat <<'EOF'
+rust-toolchain.toml {"profile":"minimal","components":["clippy","rustfmt"]}
+Cargo.toml workspace {"resolver":"3","members":["crates/*"]}
 Cargo.toml lints {"rust":{"unsafe_code":"forbid"},"clippy":{"all":"warn","pedantic":"warn","nursery":"warn"}}
+clippy.toml {}
 .rustfmt.toml {"max_width":100,"tab_spaces":4,"use_small_heuristics":"Max"}
 deny.toml graph {"all-features":true}
 deny.toml output {"feature-depth":1}
@@ -242,11 +245,14 @@ deny.toml bans {"multiple-versions":"warn","wildcards":"deny","allow-wildcard-pa
 deny.toml sources {"unknown-registry":"deny","unknown-git":"deny","allow-registry":["https://github.com/rust-lang/crates.io-index"],"allow-git":[]}
 EOF
     )"
-    for label in Cargo.toml .rustfmt.toml deny.toml; do
+    for label in rust-toolchain.toml Cargo.toml clippy.toml .rustfmt.toml deny.toml; do
         fence_after_label "$label" "$1" >"$WORKDIR/$label"
     done
     got="$(
+        yq -p toml -o yaml '"rust-toolchain.toml " + (.toolchain | del(.channel) | to_json(0))' "$WORKDIR/rust-toolchain.toml"
+        yq -p toml -o yaml '"Cargo.toml workspace " + (.workspace | del(.package) | del(.lints) | to_json(0))' "$WORKDIR/Cargo.toml"
         yq -p toml -o yaml '"Cargo.toml lints " + (.workspace.lints | to_json(0))' "$WORKDIR/Cargo.toml"
+        yq -p toml -o yaml 'del(.msrv) | "clippy.toml " + (. | to_json(0))' "$WORKDIR/clippy.toml"
         yq -p toml -o yaml 'del(.edition) | ".rustfmt.toml " + (. | to_json(0))' "$WORKDIR/.rustfmt.toml"
         yq -p toml -o yaml 'to_entries[] | "deny.toml " + .key + " " + (.value | to_json(0))' "$WORKDIR/deny.toml"
     )"
@@ -271,7 +277,7 @@ recipe_problems() {
     command mkdir -p "$dir/bin" "$dir/repo/tests"
     fence_after_label justfile "$1" >"$dir/recipes"
     { command printf 'set positional-arguments\n\n' && command cat "$dir/recipes"; } >"$dir/repo/justfile"
-    command printf '\ntest:\n    bash tests/run.sh\n' >>"$dir/repo/justfile"
+    command printf '\ntest *args:\n    bash tests/run.sh "$@"\n' >>"$dir/repo/justfile"
     fence_after_label tests/run.sh "$1" >"$dir/repo/tests/run.sh"
     command printf '#!/bin/sh\nfor a; do printf "[%%s]" "$a"; done >>"$STUB_LOG"\nexit "$STUB_EXIT"\n' >"$dir/bin/rustfmt"
     command chmod +x "$dir/bin/rustfmt"
@@ -292,6 +298,7 @@ recipe_problems() {
     same lint-rs "[clippy][--workspace][--all-targets][--locked][--][-D][warnings]" "$(recipe_run "$dir" lint-rs)"
     same deny-rs "[deny][--locked][check]" "$(recipe_run "$dir" deny-rs)"
     same tests/run.sh "[test][--workspace][--locked]" "$(recipe_run "$dir" test)"
+    same "tests/run.sh with an argument" "[test][--workspace][--locked][a b]" "$(recipe_run "$dir" test "a b")"
     for recipe in fmt-rs fmt-rs-check lint-rs deny-rs test; do
         case "$(STUB_EXIT=1 recipe_run "$dir" "$recipe")" in
             "just $recipe failed"*) ;;
@@ -464,6 +471,9 @@ test_fixture_config() {
     have_tools || return 0
     broken config_problems 'unsafe_code = "forbid"' 'unsafe_code = "warn"' 'config: -Cargo.toml lints'
     broken config_problems $'nursery = "warn"\n' '' 'config: -Cargo.toml lints'
+    broken config_problems 'profile = "minimal"' 'profile = "default"' 'config: -rust-toolchain.toml'
+    broken config_problems 'resolver = "3"' 'resolver = "2"' 'config: -Cargo.toml workspace'
+    broken config_problems $'msrv = "1.99"\n' $'msrv = "1.99"\ntoo-many-arguments-threshold = 100\n' 'config: -clippy.toml'
     broken config_problems 'max_width = 100' 'max_width = 80' 'config: -.rustfmt.toml'
     broken config_problems 'yanked = "deny"' 'yanked = "warn"' 'config: -deny.toml advisories'
     broken config_problems 'unknown-git = "deny"' 'unknown-git = "allow"' 'config: -deny.toml sources'
@@ -489,6 +499,7 @@ test_fixture_recipes() {
     broken recipe_problems 'cargo test --workspace --locked "$@"' 'cargo test --workspace --locked "$@" || true' 'test passes when its tool fails'
     broken recipe_problems ' -- -D warnings' '' 'lint-rs: want'
     broken recipe_problems 'cargo deny --locked check' 'cargo deny check' 'deny-rs: want'
+    broken recipe_problems 'cargo test --workspace --locked "$@"' 'cargo test --workspace --locked' 'tests/run.sh with an argument: want'
     broken recipe_problems 'cargo test --workspace --locked "$@"' 'cargo test "$@"' 'tests/run.sh: want'
     broken recipe_problems "git ls-files '*.rs'" "git ls-files 'src/*.rs'" 'fmt-rs with no arguments: want'
 }
