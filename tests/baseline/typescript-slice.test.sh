@@ -11,6 +11,7 @@
 #   - the hooks are exactly the expected ones, with no skip guard;
 #   - both CI platforms run exactly the expected commands, with nothing allowed
 #     to fail or be skipped;
+#   - the selector command keeps the flag that fails when no test is selected;
 #   - the recipes and tests/run.sh call the project's own tools with the right
 #     arguments, and fail when the tool fails;
 #   - the hooks and recipes pass hook-just-gate.sh when added to a rendered
@@ -79,15 +80,17 @@ pin_problems() {
 }
 
 # config_problems <slice-file> — the settings, whole. pin_problems compares the
-# versions, so package.json is not repeated here.
+# versions, so package.json is compared without them.
 config_problems() {
     local want got
     want="$(
         command cat <<'EOT'
+package.json {"name":"example","version":"0.0.0","private":true,"type":"module","engines":["node"]}
 biome.json {"$schema":"./node_modules/@biomejs/biome/configuration_schema.json","vcs":{"enabled":true,"clientKind":"git","useIgnoreFile":true},"files":{"includes":["**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"]},"formatter":{"indentStyle":"space","indentWidth":2,"lineWidth":100},"javascript":{"formatter":{"quoteStyle":"single"}}}
 tsconfig.json {"compilerOptions":{"target":"es2024","lib":["es2024"],"module":"nodenext","types":["node"],"strict":true,"verbatimModuleSyntax":true,"erasableSyntaxOnly":true,"allowImportingTsExtensions":true,"skipLibCheck":true,"noEmit":true},"include":["src","tests"]}
 .npmrc engine-strict=true
 .npmrc save-exact=true
+.npmrc ignore-scripts=true
 .gitignore node_modules/
 .gitignore coverage/
 .gitignore dist/
@@ -96,12 +99,20 @@ EOT
     fence_after_label .npmrc "$1" >"$WORKDIR/npmrc"
     fence_after_label .gitignore "$1" >"$WORKDIR/gitignore"
     got="$(
+        json_block package.json "$1" | yq -p json -o yaml 'del(.devDependencies) | .engines |= keys | "package.json " + (. | to_json(0))' 2>&1
         json_block biome.json "$1" | yq -p json -o yaml '"biome.json " + (. | to_json(0))' 2>&1
         json_block tsconfig.json "$1" | yq -p json -o yaml '"tsconfig.json " + (. | to_json(0))' 2>&1
         rc_settings "$WORKDIR/npmrc" | command sed 's/^/.npmrc /'
         rc_settings "$WORKDIR/gitignore" | command sed 's/^/.gitignore /'
     )"
     differs config "$want" "$got"
+}
+
+# selector_command_problems <slice-file> — the command under ## Test framework &
+# runner. Without --passWithNoTests=false it exits 0 when it selects no test.
+selector_command_problems() {
+    same "selector command" "node_modules/.bin/vitest related --run --passWithNoTests=false src/add.ts" \
+        "$(command grep '^node_modules/.bin/vitest related' "$1" || true)"
 }
 
 # hook_problems <slice-file> — compares every hook whole, so a key or a glob
@@ -285,6 +296,7 @@ clean() {
 
 test_slice_pins() { clean pin_problems "typescript.md's versions agree with each other"; }
 test_slice_config() { clean config_problems "The config values are the expected ones"; }
+test_slice_selector() { clean selector_command_problems "The selector command fails when it selects no test"; }
 test_slice_hooks() { clean hook_problems "The hooks are exactly the expected ones"; }
 test_slice_ci() { clean ci_problems "Both platforms run exactly the expected commands"; }
 test_slice_recipes() { clean recipe_problems "The recipes call the project's tools with the right arguments"; }
@@ -330,8 +342,16 @@ test_fixture_config() {
     broken config_problems '"useIgnoreFile": true' '"useIgnoreFile": false' 'config: -biome.json'
     broken config_problems '"strict": true' '"strict": false' 'config: -tsconfig.json'
     broken config_problems '"include": ["src", "tests"]' '"include": ["src"]' 'config: -tsconfig.json'
+    broken config_problems $'  "type": "module",\n' '' 'config: -package.json'
+    broken config_problems '  "private": true,' $'  "private": true,\n  "scripts": {},' 'config: +package.json'
+    broken config_problems 'ignore-scripts=true' 'ignore-scripts=false' 'config: -.npmrc ignore-scripts=true'
     broken config_problems 'engine-strict=true' '' 'config: -.npmrc engine-strict=true'
     broken config_problems $'node_modules/\ncoverage/' 'coverage/' 'config: -.gitignore node_modules/'
+}
+
+test_fixture_selector() {
+    broken selector_command_problems 'related --run --passWithNoTests=false src' 'related --run src' 'selector command: want'
+    broken selector_command_problems 'related --run --pass' 'related --pass' 'selector command: want'
 }
 
 test_fixture_hooks() {
@@ -401,12 +421,14 @@ test_fixture_layering() {
 
 run_test test_slice_pins "Versions agree across the table, config blocks and images"
 run_test test_slice_config "Biome leaves JSON alone and the other settings are as expected"
+run_test test_slice_selector "The selector command cannot pass with no test selected"
 run_test test_slice_hooks "The hooks are unguarded and complete"
 run_test test_slice_ci "GitHub and GitLab jobs run every recipe, unguarded"
 run_test test_slice_recipes "The recipes call the project's own tools with the right arguments"
 run_test test_slice_layering "The hooks and recipes pass the hook-just gate"
 run_test test_fixture_pins "Fixture: each version mismatch is reported"
 run_test test_fixture_config "Fixture: a changed setting is reported"
+run_test test_fixture_selector "Fixture: a selector command without its flags is reported"
 run_test test_fixture_hooks "Fixture: a guard, or a missing hook or key, is reported"
 run_test test_fixture_ci "Fixture: a missing or skippable CI check is reported"
 run_test test_fixture_recipes "Fixture: a recipe with the wrong arguments is reported"

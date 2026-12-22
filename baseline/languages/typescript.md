@@ -50,7 +50,14 @@ here under `## Hook entries`.
 engine-strict=true
 # npm install writes 1.2.3, not ^1.2.3.
 save-exact=true
+# Never run a package's install scripts.
+ignore-scripts=true
 ```
+
+An install script runs arbitrary code on every machine that runs `npm ci`, and
+none of the tools above needs one. If a dependency does, run
+`npm rebuild --ignore-scripts=false <package>` after `npm ci`. The setting also
+turns off `pre` and `post` scripts in `package.json`; recipes do that job here.
 
 `package.json` — required. Per repo: `name`, `version`, `private`, and
 `engines.node`, the oldest Node the code supports.
@@ -329,9 +336,10 @@ ts-security:
     - just audit-js
 ```
 
-- The GitLab jobs inherit core's `default: before_script`, which runs
-  `bin/install-tools.sh`. That script needs a Debian-based image, so do not use
-  `-alpine`.
+- The GitLab jobs inherit core's `default: before_script`, which must install
+  `git`, `curl`, `ca-certificates`, `unzip` and `xz-utils` before it runs
+  `bin/install-tools.sh`: the `-slim` image has none of them. The rendered
+  `.gitlab-ci.yml` does this with `apt-get`, so do not use `-alpine`.
 - The image tag is a second copy of the Node pin. Bump it with `.node-version`;
   `tests/baseline/typescript-slice.test.sh` fails when this slice's copies
   disagree.
