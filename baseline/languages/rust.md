@@ -387,8 +387,16 @@ rust-security:
 - The image ships rustup's minimal profile, without clippy or rustfmt. The
   `rustup toolchain install` line adds them.
 - The image tag is a second copy of the Rust pin. Bump it with
-  `rust-toolchain.toml`; `tests/baseline/rust-slice.test.sh` fails when this
-  slice's copies disagree.
+  `rust-toolchain.toml`. Nothing in your repo compares the two: on a mismatch,
+  rustup downloads the pinned version and the job passes. Check that they match in
+  every change to either, Renovate's included. containers-db's
+  `tests/baseline/rust-slice.test.sh` compares only the copies in this document.
+- On GitHub, add two entries to `.github/dependabot.yml` (`core.md` § 8): `cargo` for
+  the crates and `rust-toolchain` for `rust-toolchain.toml`. The first does not
+  cover the second.
+- On GitLab, core's `renovate.json` needs no addition: Renovate finds `Cargo.toml`,
+  `rust-toolchain.toml` and the image tags in `.gitlab-ci.yml` by itself. It
+  normally updates the last two in one merge request.
 - An advisory can appear without any change to the repo, and none of these jobs
   runs on a schedule. Add one, as containers does. On GitHub, put the
   `rust-security` steps in a second workflow with an `on: schedule` cron

@@ -164,9 +164,14 @@ exports the pinned `GOTOOLCHAIN`.
         - "*"
 ```
 
-This covers the modules in `go.mod`, not the two versions in the justfile: bump
-those by hand. On GitLab, core's `renovate.json` needs no addition: Renovate
-finds `go.mod` by itself.
+This covers the modules in `go.mod`, not its `toolchain` line or the two versions
+in the justfile. Bump those by hand, the `toolchain` line at least for every Go
+security release.
+
+On GitLab, core's `renovate.json` needs no addition: Renovate finds the modules, the
+`toolchain` line and the image tags in `.gitlab-ci.yml` by itself. It updates the
+`toolchain` line and the image tags in separate merge requests, so merge the two
+together. The versions in the justfile are still bumped by hand.
 
 ## Hook entries
 
@@ -389,8 +394,11 @@ go-security:
   `bin/install-tools.sh`. That script needs a Debian-based image, so do not use
   `-alpine`. It cannot change the job's PATH on GitLab, so `before_script` must
   also run `export PATH="$HOME/.local/bin:$PATH"`, as the rendered one does.
-- The image tag is a second copy of the Go pin. Bump it with `go.mod`;
-  `tests/baseline/go-slice.test.sh` fails when this slice's copies disagree.
+- The image tag is a second copy of the Go pin. Bump it with `go.mod`. Nothing in
+  your repo compares the two: on a mismatch, `go` downloads the pinned version and
+  the job passes. Check that they match in every change to either, Renovate's
+  included. containers-db's `tests/baseline/go-slice.test.sh` compares only the
+  copies in this document.
 - A vulnerability can be published without any change to the repo, and none of
   these jobs runs on a schedule. Add one. On GitHub, put the `go-security` steps
   in a second workflow with an `on: schedule` cron trigger, and give it the same

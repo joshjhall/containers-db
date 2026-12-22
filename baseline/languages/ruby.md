@@ -290,15 +290,24 @@ ruby-security:
   instead of quietly resolving new versions.
 - Do not use the `-slim` image. It has no git, which `audit-rb` needs, and no
   compiler, which gems with C extensions need.
-- The image tag is a second copy of the Ruby pin. Bump it with `.ruby-version`;
-  `tests/baseline/ruby-slice.test.sh` fails when this slice's copies disagree.
+- The image tag is a second copy of the Ruby pin. Bump it with `.ruby-version`.
+  Bundler catches a mismatch: the `Gemfile` reads `.ruby-version`, so
+  `bundle install` fails on any other Ruby. containers-db's
+  `tests/baseline/ruby-slice.test.sh` compares only the copies in this document.
 - An advisory can appear without any change to the repo, and none of these jobs
   runs on a schedule. Add one. On GitHub, put the `ruby-security` steps in a
   second workflow with an `on: schedule` cron trigger, and give it the same
   top-level `permissions: contents: read` as the main one (`core.md` § 3). On
   GitLab, create a pipeline schedule in the project's settings.
-- On GitHub, add a `bundler` entry to `.github/dependabot.yml`; on GitLab, enable
-  Renovate's `bundler` manager (`core.md` § 8).
+- On GitHub, add a `bundler` entry to `.github/dependabot.yml` (`core.md` § 8). It
+  does not update `.ruby-version`, and Dependabot has no ecosystem that does. Bump
+  that file by hand, at least for every Ruby security release.
+- On GitLab, core's `renovate.json` needs no addition: Renovate finds the `Gemfile`,
+  `.ruby-version` and the image tags in `.gitlab-ci.yml` by itself. It normally
+  updates the last two in one merge request.
+- After any change to `.ruby-version`, run `bundle lock` with the new Ruby and commit
+  `Gemfile.lock`, which records the Ruby version. Until then the frozen install
+  fails. Renovate does not do this for you, so add it to its merge request.
 
 ## Test framework & runner
 
