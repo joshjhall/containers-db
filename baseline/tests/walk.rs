@@ -205,6 +205,20 @@ fn newline_in_directory_name_is_refused() {
     s.collect();
 }
 
+/// A name that isn't UTF-8 is checked too, not skipped. Linux only: macOS
+/// filesystems reject such a name.
+#[cfg(target_os = "linux")]
+#[test]
+#[should_panic(expected = "refusing control character in rb-walk-nlb-")]
+fn newline_in_non_utf8_name_is_refused() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let s = Scratch::new("nlb");
+    let name = std::ffi::OsStr::from_bytes(b"a\n\xff");
+    std::fs::write(s.0.join(name), "x").unwrap();
+    s.collect();
+}
+
 /// The refusal comes before anything prints the name raw: no directive is
 /// emitted for the entry, and the panic message holds the escaped name. The
 /// symlink would also trip the symlink refusal, which prints its path unescaped.
