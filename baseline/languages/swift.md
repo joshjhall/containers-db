@@ -250,7 +250,12 @@ check-swift:
     #!/usr/bin/env bash
     set -euo pipefail
     want="$(cat .swift-version)"
-    have="$(swift --version 2>/dev/null | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p')"
+    have="$(swift --version 2>/dev/null | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p')" || true
+    # A .0 release can print two numbers, such as 6.0 for 6.0.0.
+    case "$have" in
+        *.*.*) ;;
+        *.*) have="$have.0" ;;
+    esac
     if [ "$have" != "$want" ]; then
         echo "ERROR: swift is '$have', .swift-version is $want: run 'swiftly install'" >&2
         exit 1
@@ -298,6 +303,13 @@ audit-swift:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ ! -e Package.resolved ]; then
+        # A dependency from a URL or a registry needs a lockfile; a local one does not.
+        manifest="$(tr -d '[:space:]' <Package.swift)"
+        remote='\.package\((name:[^,]*,)?(url|id):'
+        if [[ "$manifest" =~ $remote ]]; then
+            echo "ERROR: Package.swift has dependencies but Package.resolved is missing: run 'swift package resolve'" >&2
+            exit 1
+        fi
         echo "No Package.resolved: the package has no dependencies to audit"
         exit 0
     fi

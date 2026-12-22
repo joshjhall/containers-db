@@ -80,8 +80,8 @@ pin_problems() {
     # The security jobs do not run Swift, so they have no Swift image.
     images="$(slice_ci_images "$slice")
 $(section_yaml "CI job" 1 "$slice" | command awk '/^[a-z].*:$/ { j = $1 } $1 == "container:" { print j, $2 }')"
-    [ "$(command printf '%s\n' "$images" | command grep -c .)" -eq 4 ] ||
-        command printf 'want 4 CI images, got: %s\n' "$images"
+    same "jobs with a Swift image" "swift-lint swift-test swift-lint: swift-test:" \
+        "$(command awk '{ print $1 }' <<<"$images" | command paste -sd ' ' -)"
     while read -r job image; do
         same "${job%:} image" "swift:$swift-trixie" "$image"
     done <<<"$images"
@@ -186,7 +186,7 @@ recipe_setup() {
         fence_after_label justfile "$1"
         command printf '\ntest *args:\n    cd / && bash "{{ justfile_directory() }}/tests/run.sh" "$@"\n'
     } >"$dir/repo/justfile"
-    for t in .swift-version .swiftlint.yml tests/run.sh; do
+    for t in .swift-version .swiftlint.yml Package.swift tests/run.sh; do
         fence_after_label "$t" "$1" >"$dir/repo/$t"
     done
 
@@ -195,6 +195,7 @@ recipe_setup() {
 name="${0##*/}"
 case "$name $*" in
     "swift --version")
+        [ -n "$STUB_SWIFT" ] || exit 1
         # A Mac prints this form, and swift-driver's own version before it.
         echo "swift-driver version: 1.2.3 Apple Swift version $STUB_SWIFT (swiftlang-9.9.9)"
         echo "Target: arm64-apple-macosx26.0"
@@ -238,7 +239,7 @@ EOF
 
 # recipe_problems <slice-file> — runs the format, lint, audit and test recipes.
 recipe_problems() {
-    local dir="$WORKDIR/recipes" recipe call files
+    local dir="$WORKDIR/recipes" recipe call files out
     recipe_setup "$1" "$dir"
     # A tool given no files would read stdin or lint the whole directory.
     for recipe in fmt-swift fmt-swift-check lint-swift; do
@@ -251,7 +252,7 @@ recipe_problems() {
     # Deleted but not staged: git still lists it.
     command rm "$dir/repo/gone.swift"
     command touch "$dir/repo/untracked.swift"
-    files='[Sources/p.swift][a b.swift][link.swift][é.swift]'
+    files='[Package.swift][Sources/p.swift][a b.swift][link.swift][é.swift]'
     for recipe in fmt-swift fmt-swift-check lint-swift; do
         case "$recipe" in
             fmt-swift) call='swift[format][format][--in-place][--parallel][--]' ;;
@@ -267,7 +268,29 @@ recipe_problems() {
     for recipe in check-swift fmt-swift fmt-swift-check test; do
         same "$recipe with another Swift" "just $recipe failed" "$(STUB_SWIFT="${STUB_SWIFT}0" recipe_run "$dir" "$recipe")"
     done
-    same "audit-swift without Package.resolved" "(nothing)" "$(recipe_run "$dir" audit-swift)(nothing)"
+    # The hint matters most when there is no Swift at all.
+    out="$(cd "$dir/repo" && env -u BASH_ENV STUB_SWIFT="" PATH="$dir/bin:$PATH" just check-swift 2>&1 || true)"
+    case "$out" in
+        *"run 'swiftly install'"*) ;;
+        *) command printf 'check-swift gives no hint when swift fails\n' ;;
+    esac
+    command mv "$dir/repo/.swift-version" "$dir/pin"
+    echo 6.5.0 >"$dir/repo/.swift-version"
+    same "check-swift with a .0 pin" "(nothing)" "$(STUB_SWIFT=6.5 recipe_run "$dir" check-swift)(nothing)"
+    same "check-swift with a .0 pin and a later Swift" "just check-swift failed" \
+        "$(STUB_SWIFT=6.5.1 recipe_run "$dir" check-swift)"
+    command mv "$dir/pin" "$dir/repo/.swift-version"
+    command cp "$dir/repo/Package.swift" "$dir/manifest"
+    for out in '' '.package(path: "../Local")'; do
+        command printf '%s\n' "$out" >>"$dir/repo/Package.swift"
+        same "audit-swift without Package.resolved" "(nothing)" "$(recipe_run "$dir" audit-swift)(nothing)"
+    done
+    for out in '.package(url: "https://example.com/x")' $'.package(\n    url: "https://example.com/x")' \
+        '.package(name: "x", url: "https://example.com/x")' '.package(id: "a.b")'; do
+        command cp "$dir/manifest" "$dir/repo/Package.swift"
+        command printf '%s\n' "$out" >>"$dir/repo/Package.swift"
+        same "audit-swift with an unlocked dependency" "just audit-swift failed" "$(recipe_run "$dir" audit-swift)"
+    done
     command touch "$dir/repo/Package.resolved"
     same audit-swift 'osv-scanner[scan][source][--lockfile][Package.resolved]' "$(recipe_run "$dir" audit-swift)"
     same tests/run.sh 'swift[test][--force-resolved-versions]' "$(recipe_run "$dir" test)"
@@ -393,7 +416,9 @@ test_fixture_pins() {
     broken pin_problems $'\n6.4.4\n' $'\n6.4\n' '.swift-version is not an exact version: "6.4"'
     broken pin_problems 'container: swift:6.4.4-trixie' 'container: swift:latest' 'swift-lint image: want'
     broken pin_problems 'image: swift:6.4.4-trixie' 'image: swift:6.4-trixie' 'swift-lint image: want'
-    broken pin_problems $'  container: swift:6.4.4-trixie\n' '' 'want 4 CI images'
+    broken pin_problems $'  container: swift:6.4.4-trixie\n' '' 'jobs with a Swift image: want'
+    broken pin_problems $'  container: swift:6.4.4-trixie\n  steps:' $'  steps:' 'jobs with a Swift image: want'
+    broken pin_problems $'swift-security:\n  stage: security\n' $'swift-security:\n  stage: security\n  image: swift:6.4.4-trixie\n' 'jobs with a Swift image: want'
     broken pin_problems '// swift-tools-version: 6.2' '// swift-tools-version: 6.3' 'oldest Swift table row: want "6.3 (floor)"'
     broken pin_problems '// swift-tools-version: 6.2' '// swift-tools-version: 6.1' 'tools version "6.1" is not between'
     broken pin_problems '// swift-tools-version: 6.2' '// swift-tools-version: 6.5' 'tools version "6.5" is not between'
@@ -467,6 +492,12 @@ test_fixture_recipes() {
             "${at#*|}while IFS= read -r -d '' f; do if [ -n \"\$f\" ]" "${at%%|*} with no arguments: want"
         broken recipe_problems "${at#*|}trap 'rm -f \"\$list\"' EXIT" "${at#*|}:" 'a recipe leaves a temporary file'
     done
+    broken recipe_problems $'\\1/p\')" || true' $'\\1/p\')"' 'check-swift gives no hint when swift fails'
+    broken recipe_problems 'have="$have.0"' ':' 'check-swift with a .0 pin: want'
+    broken recipe_problems '(url|id):' '(url):' 'audit-swift with an unlocked dependency: want'
+    broken recipe_problems '(name:[^,]*,)?' '' 'audit-swift with an unlocked dependency: want'
+    broken recipe_problems "tr -d '[:space:]' <Package.swift" 'cat Package.swift' 'audit-swift with an unlocked dependency: want'
+    broken recipe_problems '(url|id):' '' 'audit-swift without Package.resolved: want'
     broken recipe_problems 'if [ ! -e Package.resolved ]' 'if false' 'audit-swift without Package.resolved: want'
     broken recipe_problems '--lockfile Package.resolved' '--lockfile Package.resolved || true' 'audit-swift passes when its tool fails'
     broken recipe_problems 'swift test --force-resolved-versions "$@"' 'swift test "$@"' 'tests/run.sh: want'
