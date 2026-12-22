@@ -169,10 +169,11 @@ EOF
     differs hook "$want" "$got"
 }
 
-# ci_problems <slice-file> — compares every command each job runs, so a dropped
-# recipe, an unpinned install or an added `|| true` is a problem.
+# ci_problems <slice-file> — compares everything each job runs, on what and in
+# which stage, so a dropped recipe, an unpinned install, a floating action or an
+# added `|| true` is a problem. pin_problems checks the image tags.
 ci_problems() {
-    local platform n want got key
+    local platform n job want got key
     for platform in GitHub GitLab; do
         n=1
         [ "$platform" = GitHub ] || n=2
@@ -193,11 +194,23 @@ rust-security: cargo install --locked "cargo-deny@$deny_version"
 rust-security: just deny-rs
 EOF
         )"
-        # On GitLab, core's before_script runs the installer.
-        [ "$platform" = GitHub ] || want="$(command grep -v 'bin/install-tools.sh$' <<<"$want")"
-        got="$(yq -r 'to_entries[] | .key as $j
-          | (((.value.steps // [])[] | select(has("run")) | .run), (.value.script // [])[])
-          | sub("\n$"; "") | split("\n") | .[] | $j + ": " + .' "$WORKDIR/ci.yml")"
+        if [ "$platform" = GitHub ]; then
+            for job in rust-lint rust-test rust-security; do
+                want="${want/"$job: bash"/"$job on ubuntu-24.04"$'\n'"$job uses actions/checkout@<40-char-sha>"$'\n'"$job: bash"}"
+            done
+        else
+            # Core's before_script runs the installer.
+            for job in rust-lint rust-test rust-security; do
+                want="${want/"$job: bash bin/install-tools.sh"/"$job stage ${job#rust-}"}"
+            done
+        fi
+        got="$(yq -r 'to_entries[] | .key as $j | .value | (
+            (select(has("runs-on")) | $j + " on " + .["runs-on"]),
+            (select(has("stage")) | $j + " stage " + .stage),
+            ((.steps // [])[] | select(has("uses")) | $j + " uses " + .uses),
+            ((((.steps // [])[] | select(has("run")) | .run), (.script // [])[])
+              | sub("\n$"; "") | split("\n") | .[] | $j + ": " + .)
+          )' "$WORKDIR/ci.yml")"
         differs "$platform" "$want" "$got"
         # Only these keys are allowed: any other (if, rules, allow_failure,
         # before_script, ...) could skip a check or let it fail.
@@ -379,6 +392,10 @@ test_fixture_ci() {
     broken ci_problems '  stage: security' $'  stage: security\n  rules: []' 'GitLab has an unexpected key: rules'
     broken ci_problems $'rust-security:\n' $'rust-security:\n  if: false\n' 'GitHub has an unexpected key: if'
     broken ci_problems '    - run: just test' $'    - run: just test\n      continue-on-error: true' 'GitHub has an unexpected key: continue-on-error'
+    broken ci_problems 'actions/checkout@<40-char-sha>' 'actions/checkout@main' 'GitHub: +rust-lint uses actions/checkout@main'
+    broken ci_problems '    - run: just test' $'    - uses: some/action@main\n    - run: just test' 'GitHub: +rust-test uses some/action@main'
+    broken ci_problems 'runs-on: ubuntu-24.04' 'runs-on: ubuntu-latest' 'GitHub: +rust-lint on ubuntu-latest'
+    broken ci_problems '  stage: security' '  stage: test' 'GitLab: +rust-security stage test'
     broken ci_problems '    - run: just test' '    - run: just test || true' 'GitHub: +rust-test: just test || true'
     broken ci_problems '    - just deny-rs' '    - command -v cargo-deny && just deny-rs' 'GitLab: -rust-security: just deny-rs'
     broken ci_problems '"cargo-deny@$deny_version"' 'cargo-deny' 'GitHub: +rust-security: cargo install --locked cargo-deny'

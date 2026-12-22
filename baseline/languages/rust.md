@@ -5,8 +5,8 @@ Language slice for Rust. Conforms to `../slice-contract.md`; adds to
 single-crate variant is noted under `## Config files`.
 
 The values are joshjhall/containers' configuration at commit `397bcf8`.
-`## Differences from containers` lists every place the slice departs from it,
-with the reason. No Rust templates exist yet, so the `just` recipes are written
+`## Differences from containers` lists where the slice departs from it, with the
+reason. No Rust templates exist yet, so the `just` recipes are written
 out here under `## Hook entries`.
 
 ## Tools & versions
@@ -442,7 +442,9 @@ narrowed run adds `cargo test --doc -p mycrate`.
 ## Differences from containers
 
 `.rustfmt.toml`, `clippy.toml` and the lint levels have the same settings as
-containers. The rest differs as follows.
+containers. The rest of the config, hooks and checks differs as follows. How
+containers' workflows are wired (path filters, caches, rollup jobs, private git
+access) is not listed.
 
 | Area               | containers at `397bcf8`                       | This slice                         | Why |
 | ------------------ | --------------------------------------------- | ---------------------------------- | --- |
@@ -453,6 +455,10 @@ containers. The rest differs as follows.
 | Missing cargo      | hook prints a rebuild hint, then fails        | hook fails                         | the hint is about containers' own image |
 | Tests at pre-push  | only the pushed crates                        | full suite                         | `core.md` § 1: the hook runs what CI runs |
 | Lint at pre-push   | no rustfmt or clippy hook                     | both run again                     | `core.md` § 1: the hook runs what CI runs |
+| clippy and rustfmt triggers | crate sources, the root `Cargo.toml` and `.rustfmt.toml` | also `Cargo.lock`, crate manifests, `clippy.toml`, the toolchain and `.cargo/` | each of them can change the result |
+| cargo-deny hook    | runs on every push                            | runs when a manifest, `Cargo.lock` or `deny.toml` changes | nothing else in a push changes the result; the scheduled run finds new advisories |
+| Newest stable Rust | a non-blocking clippy job on floating `stable` | omitted                           | `core.md` § 4: exact pins; add it to see new lints before a toolchain bump |
+| cargo-audit, osv-scanner | run beside cargo-deny                   | omitted                            | cargo-deny reads the same RustSec advisories as cargo-audit; osv-scanner is not a Rust tool |
 | CI runners         | an OS matrix                                  | one Linux runner                   | core's jobs use one runner; add a matrix if the repo supports other systems |
 | CI build step      | `cargo build --workspace` after the tests     | omitted                            | `lint-rs` already checks every target |
 | cargo-deny in CI   | separate scheduled workflow                   | `security` stage on every change   | `core.md` § 3: the stage includes the dependency audit |
