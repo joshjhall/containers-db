@@ -1,6 +1,6 @@
 //! Rule 6: the catalog's `requires[]` edges are satisfiable together.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use containers_common::version::{Constraint, Version, VersionError, VersionStyle};
 
@@ -68,7 +68,7 @@ fn check_target(
         })
         .collect();
 
-    if !satisfiable(&Constraint::Any, &choices) {
+    if !satisfiable(&choices) {
         let edges: Vec<&str> = choices
             .iter()
             .flatten()
@@ -138,14 +138,34 @@ fn demand(
 }
 
 /// Whether one demand can be picked from every entry of `choices` such that
-/// all of them, and `so_far`, still intersect.
-fn satisfiable(so_far: &Constraint, choices: &[Vec<Demand>]) -> bool {
-    let Some((first, rest)) = choices.split_first() else {
-        return true;
-    };
-    first.iter().any(|demand| {
-        so_far
-            .intersect(&demand.constraint)
-            .is_ok_and(|next| satisfiable(&next, rest))
-    })
+/// all of them intersect.
+///
+/// A constraint is an interval of versions, and intervals that overlap
+/// pairwise all overlap at once. What a set of picks still allows is therefore
+/// the demands that overlap each pick, and sets that allow the same demands
+/// are interchangeable. Keeping one of each bounds the search by the number of
+/// distinct intersections, at most quadratic in the number of demands.
+fn satisfiable(choices: &[Vec<Demand>]) -> bool {
+    let demands: Vec<&Constraint> = choices.iter().flatten().map(|d| &d.constraint).collect();
+    let overlaps: Vec<Vec<bool>> = demands
+        .iter()
+        .map(|a| demands.iter().map(|b| a.intersect(b).is_ok()).collect())
+        .collect();
+
+    let mut reachable = BTreeSet::from([vec![true; demands.len()]]);
+    let mut start = 0;
+    for choice in choices {
+        let picks = start..start + choice.len();
+        start = picks.end;
+        reachable = reachable
+            .iter()
+            .flat_map(|allowed| {
+                picks.clone().filter(|&pick| allowed[pick]).map(|pick| {
+                    let row = &overlaps[pick];
+                    allowed.iter().zip(row).map(|(a, b)| *a && *b).collect()
+                })
+            })
+            .collect();
+    }
+    !reachable.is_empty()
 }

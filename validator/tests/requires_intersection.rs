@@ -3,8 +3,10 @@
 //! Each case lists version files as `(tool, version, edges on cli_b)`. An
 //! edge is a constraint, or an exact pin when written `pin X`.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use db_validator::{catalog, rules};
 use serde_json::json;
@@ -15,7 +17,9 @@ type Doc<'a> = (&'a str, &'a str, &'a [&'a str]);
 fn repo(docs: &[Doc]) -> (TempDir, Vec<PathBuf>) {
     let tmp = TempDir::new().unwrap();
     let mut files = Vec::new();
-    for tool in ["cli_a", "cli_b", "cli_c"] {
+    let mut tools = BTreeSet::from(["cli_a", "cli_b", "cli_c"]);
+    tools.extend(docs.iter().map(|(tool, ..)| tool));
+    for tool in tools {
         let dir = tmp.path().join("tools").join(tool);
         fs::create_dir_all(dir.join("versions")).unwrap();
         let index = json!({ "schemaVersion": 1, "id": tool, "kind": "cli" });
@@ -87,6 +91,22 @@ fn disjoint_tools_fail() {
     );
 }
 
+/// The tool in between accepts both sides, so each has to be compared with all
+/// the others and not only with its neighbour.
+#[test]
+fn a_conflict_between_non_adjacent_tools_fails() {
+    assert_unsatisfiable(
+        &[
+            ("cli_a", "1.0.0", &["<2.0"]),
+            ("cli_c", "1.0.0", &[">=1.0"]),
+            ("cli_d", "1.0.0", &[">=3.0"]),
+        ],
+        "tools/cli_a/versions/1.0.0.json:/requires/0 (<2.0); \
+         tools/cli_c/versions/1.0.0.json:/requires/0 (>=1.0); \
+         tools/cli_d/versions/1.0.0.json:/requires/0 (>=3.0)",
+    );
+}
+
 /// Only one version of a tool is ever installed, so its versions are
 /// alternatives: a release that drops an old language is not a conflict.
 #[test]
@@ -131,6 +151,24 @@ fn no_version_resolving_a_conflict_fails() {
         "tools/cli_a/versions/1.0.0.json:/requires/0 (<2.0); \
          tools/cli_a/versions/2.0.0.json:/requires/0 (>=2.0, <3.0); \
          tools/cli_c/versions/1.0.0.json:/requires/0 (>=3.0)",
+    );
+}
+
+/// cli_c needs cli_a's first version and cli_d its second. Every two tools
+/// can agree, but no one version of cli_a suits both.
+#[test]
+fn tools_needing_different_versions_of_another_fail() {
+    assert_unsatisfiable(
+        &[
+            ("cli_a", "1.0.0", &["<2.0"]),
+            ("cli_a", "2.0.0", &[">=3.0"]),
+            ("cli_c", "1.0.0", &[">=1.0, <3.0"]),
+            ("cli_d", "1.0.0", &[">=2.0, <4.0"]),
+        ],
+        "tools/cli_a/versions/1.0.0.json:/requires/0 (<2.0); \
+         tools/cli_a/versions/2.0.0.json:/requires/0 (>=3.0); \
+         tools/cli_c/versions/1.0.0.json:/requires/0 (>=1.0, <3.0); \
+         tools/cli_d/versions/1.0.0.json:/requires/0 (>=2.0, <4.0)",
     );
 }
 
@@ -309,6 +347,48 @@ fn a_repeated_range_is_named_once() {
         "tools/cli_a/versions/1.0.0.json:/requires/0 (<2.0); \
          tools/cli_c/versions/1.0.0.json:/requires/0 (>=3.0)",
     );
+}
+
+/// Only the last of 12 tools conflicts, so trying each combination would take
+/// 5^12 attempts. One compatible range on that tool resolves it.
+#[test]
+fn many_tools_with_many_ranges_are_judged_quickly() {
+    let mut edges = Vec::new();
+    for tool in 0..12 {
+        for release in 0..5 {
+            let range = if tool == 11 {
+                format!("<0.{}", release + 1)
+            } else {
+                let n = tool * 5 + release;
+                format!(">=1.{n}, <3.{n}")
+            };
+            edges.push((format!("many_{tool:02}"), format!("{release}.0.0"), range));
+        }
+    }
+    let judge = |edges: &[(String, String, String)]| {
+        let ranges: Vec<[&str; 1]> = edges.iter().map(|(.., r)| [r.as_str()]).collect();
+        let docs: Vec<Doc> = edges
+            .iter()
+            .zip(&ranges)
+            .map(|((tool, version, _), range)| (tool.as_str(), version.as_str(), &range[..]))
+            .collect();
+        let (tmp, _) = repo(&docs);
+        let start = Instant::now();
+        let found = diagnostics_in(&tmp);
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(1), "took {took:?}");
+        found
+    };
+
+    let found = judge(&edges);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("intersection on `cli_b` is unsatisfiable"),
+        "{found:?}"
+    );
+
+    edges.last_mut().unwrap().2 = ">=2.0".to_string();
+    assert_eq!(judge(&edges), [""; 0]);
 }
 
 /// A file that contradicts itself is broken whatever its siblings say.
