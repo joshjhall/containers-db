@@ -138,12 +138,14 @@ properties any shell test framework must keep, are in `shell-scripting`'s
 
 **Selector.** Test-file selection by text match: a `tests/*.bats` file is
 selected when it is the changed path, or when its text names the changed path,
-that path's basename, or its owning directory. A suite that walks the tree always
-runs. Shared test plumbing (`tests/run.sh`, helpers the suites load), `bin/`
-scripts that the hooks, CI or `tests/run.sh` run, and CI and hook config are
-cross-cutting and select the full suite, as do a deleted path and any path no
-suite names (`test-tiers.md` § The selector contract). The reference is
-librarian's `tests/lib/narrow.sh`, except for how it treats deleted paths
+that path's basename, or its owning directory. A suite that walks the tree
+always runs. A script that another script sources or runs selects the full
+suite, because no text match finds the caller's tests. Shared test plumbing
+(`tests/run.sh`, helpers the suites load), `bin/` scripts that the hooks, CI or
+`tests/run.sh` run, and CI and hook config are cross-cutting and select the full
+suite, as do a deleted path and any path no suite names (`test-tiers.md` § The
+selector contract). The reference is librarian's `tests/lib/narrow.sh`, except
+for how it treats deleted paths and scripts that other scripts use
 (`test-tiers.md` § Reference implementation). The rendered `tests/run.sh` has no
 selector and runs the full suite, which is always allowed. A repo that adds one
 must also make `tests/run.sh` pass the selected files to bats **instead of**

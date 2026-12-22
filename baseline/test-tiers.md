@@ -48,6 +48,11 @@ The selector is where repos get tiering wrong, so its guarantees are fixed:
   the **full suite**. So does an undecidable range (no merge-base, an empty or
   unreadable change list). Under-selection is silent; over-selection only costs
   time.
+- **No filter in front of it.** Once a repo has a selector, the pre-push tests
+  hook and the CI test job call it for every change. A hook `glob:` or a CI path
+  filter that leaves out a path skips the selector for that path, so nothing
+  falls back to the full suite. Widen or remove the slice's `tests` glob when
+  adding one.
 - **Prints its selection and the reason.** Every run names what it selected,
   what it narrowed out, and — on a full-suite fallback — which path or condition
   forced it. A narrowed run says it is narrowed, so it is never read as a full
@@ -57,12 +62,14 @@ The selector is where repos get tiering wrong, so its guarantees are fixed:
   select everything. A repo adds the label together with its selector;
   `platform/labels.yml` leaves it out, because without a selector nothing reads
   it.
-- **A patch-identical rebase may skip, and records it.** When every pushed
-  commit's `git patch-id --verbatim` (git 2.39+) matches a commit already tested,
-  pre-push may skip the tests; it prints the skip, and still runs the lints. Do
-  not use `--stable`: it ignores whitespace, so an indentation-only change to
-  Python or YAML would count as already tested. A commit with no patch ID, such as
-  a merge, never qualifies.
+- **A patch-identical rebase may skip, and records it.** When the pushed range's
+  `git patch-id --verbatim` values (git 2.39+) are the same, in the same order,
+  as those of one range already tested, pre-push may skip the tests; it prints
+  the skip, and still runs the lints. Matching commits one by one is not enough:
+  a rebase that drops or reorders commits would pass, and its tree was never
+  tested. Do not use `--stable`: it ignores whitespace, so an indentation-only
+  change to Python or YAML would count as already tested. A range holding a
+  commit with no patch ID, such as a merge, never qualifies.
 - **A red default branch blocks merges.** Once the MR gate runs a subset, the
   post-merge full run is the coverage guarantee — so a red default branch must
   block further merges until it is green again, or a defect the subset missed
@@ -90,9 +97,11 @@ without one. The shapes:
   `rdeps(mycrate)` includes `mycrate` itself.
 - **Python** — pytest node selection: in a package, map `src/<pkg>/…` to
   `tests/<pkg>/`; in a flat scripts repo, select the tests whose text loads the
-  changed script. Pass the result to the single entry point. A change to
-  `conftest.py`, `pyproject.toml`, or the lockfile is cross-cutting.
-- **Shell** — test-file selection by text match, librarian's pattern below.
+  changed script. A script or package that another one imports selects the full
+  suite. Pass the result to the single entry point. A change to `conftest.py`,
+  `pyproject.toml`, or the lockfile is cross-cutting.
+- **Shell** — test-file selection by text match, librarian's pattern below. A
+  script that another script sources or runs selects the full suite.
 
 ---
 
@@ -127,11 +136,12 @@ numbers in this section are librarian's, read at commit `c338ff3`):
   fixture, the changed files, and a fixed canary set. A changed *subject* of the
   sweep (a scanner, the gate itself) escalates it to full.
 
-It is a **text-match approximation**: it cannot follow an indirect dependency
-(a sourced helper whose only consumer is the file a gate names). That is
-acceptable only because the tiers above it run more. Where librarian itself falls
-short of this contract is recorded in `core.md` § 9; extracting the selector into
-a script the scaffold renders is future work.
+It is a **text-match approximation**: it cannot follow an indirect dependency (a
+sourced helper whose only consumer is the file a gate names). librarian accepts
+that because the tiers above it run more; the shell slice does not, and selects
+the full suite for a script that another script uses. Where librarian itself
+falls short of this contract is recorded in `core.md` § 9; extracting the
+selector into a script the scaffold renders is future work.
 
 ### Scheduled tier
 

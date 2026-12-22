@@ -78,9 +78,10 @@ commit-msg:
 - Runs the **same** test entry point CI runs (§ 6), not a hand-picked subset.
 - Re-runs the cheap whole-tree checks that pre-commit only saw a slice of
   (`just fmt-config-check`, `just fmt-toml-check`, `just lint-typos`).
-- `glob:` may narrow *when* the suite runs (e.g. only for pushes touching
-  source or tests). Narrowing *what* it runs is done only by the repo's single
-  selector (§ 6 Test tiers), never by a hook-local list.
+- `glob:` may narrow *when* the suite runs (e.g. only for pushes touching source
+  or tests), unless the repo has a test selector, which must see every push.
+  Narrowing *what* it runs is done only by the repo's single selector (§ 6 Test
+  tiers), never by a hook-local list.
 
 ### The skip-guard rule
 
