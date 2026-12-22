@@ -22,6 +22,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 # shellcheck source=tests/baseline/lib/harness.sh
 source "$SCRIPT_DIR/lib/harness.sh"
+# shellcheck source=tests/baseline/lib/slice-parsers.sh
+source "$SCRIPT_DIR/lib/slice-parsers.sh"
 
 # containers-db is the source of truth for the baseline (#558).
 SKILL_DIR="$REPO_ROOT/baseline"
@@ -72,45 +74,6 @@ required_headings() {
     done <"$1"
     [ "$closed" -eq 1 ] || return 0
     command printf '%s' "$found"
-}
-
-# Fenced-code tracking, shared by every parser in this file so they cannot
-# disagree on what a fence is. CommonMark's rules, the subset the slices use:
-# a fence opens on a run of 3+ backticks or 3+ tildes; it closes only on a run
-# of the SAME character at least as long, followed by nothing but whitespace.
-# So inside a ``` fence, "```bash", "``` bash" and "~~~" are all content.
-
-# fence_run <line>
-# Sets FENCE_RUN to the line's leading run of 3+ backticks or tildes and
-# FENCE_REST to what follows it; FENCE_RUN is empty when the line opens no
-# fence. Pure parameter expansion: no subshell per line.
-fence_run() {
-    local line="$1" ch rest
-    FENCE_RUN="" FENCE_REST=""
-    case "$line" in
-        '```'*) ch='`' ;;
-        '~~~'*) ch='~' ;;
-        *) return 0 ;;
-    esac
-    rest="$line"
-    while [ "${rest#"$ch"}" != "$rest" ]; do
-        FENCE_RUN="$FENCE_RUN$ch"
-        rest="${rest#"$ch"}"
-    done
-    FENCE_REST="$rest"
-}
-
-# fence_closes <open-run> <line>
-# Succeeds when <line> closes a fence opened by <open-run>.
-fence_closes() {
-    fence_run "$2"
-    [ -n "$FENCE_RUN" ] || return 1
-    [ "${FENCE_RUN%"${FENCE_RUN#?}"}" = "${1%"${1#?}"}" ] || return 1
-    [ "${#FENCE_RUN}" -ge "${#1}" ] || return 1
-    case "$FENCE_REST" in
-        *[![:space:]]*) return 1 ;;
-    esac
-    return 0
 }
 
 # slice_headings <slice-file>
@@ -170,76 +133,6 @@ conformance_problems() {
         fi
     done <"$req_file"
     command rm -f "$req_file" "$have_file"
-}
-
-# rc_settings <file>
-# Prints the settings lines of an rc-style file: every line that is neither
-# blank nor a `#` comment, with surrounding whitespace trimmed.
-rc_settings() {
-    local line
-    while IFS= read -r line || [ -n "$line" ]; do
-        line="${line#"${line%%[![:space:]]*}"}"
-        line="${line%"${line##*[![:space:]]}"}"
-        case "$line" in
-            '' | '#'*) continue ;;
-        esac
-        command printf '%s\n' "$line"
-    done <"$1"
-}
-
-# slice_fence_block <lang> <slice-file>
-# Prints, verbatim, the FIRST ```<lang> fence under the slice's
-# `## Config files` heading — the slice's literal copy of a file it ships.
-# Prints nothing when the heading or the fence is absent or the fence is
-# unterminated, which the caller treats as a failure, never as a match.
-slice_fence_block() {
-    # Fences go through fence_run/fence_closes, so a `## ` line inside any
-    # fence is example content, never a heading. `capture` is set only on a
-    # <lang> opener inside the section, and its close is the only successful
-    # return.
-    local lang="$1" line in_section=0 fence="" capture=0 block="$WORKDIR/fence.$$"
-    shift
-    : >"$block"
-    while IFS= read -r line || [ -n "$line" ]; do
-        if [ -n "$fence" ]; then
-            if fence_closes "$fence" "$line"; then
-                if [ "$capture" -eq 1 ]; then
-                    command cat "$block"
-                    command rm -f "$block"
-                    return 0
-                fi
-                fence=""
-            elif [ "$capture" -eq 1 ]; then
-                command printf '%s\n' "$line" >>"$block"
-            fi
-            continue
-        fi
-        fence_run "$line"
-        if [ -n "$FENCE_RUN" ]; then
-            fence="$FENCE_RUN"
-            case "$FENCE_REST" in
-                "$lang" | "$lang "*) [ "$in_section" -eq 1 ] && capture=1 ;;
-            esac
-            continue
-        fi
-        case "$line" in
-            '## Config files' | '## Config files '*) in_section=1 ;;
-            '## '*) in_section=0 ;;
-        esac
-    done <"$1"
-    command rm -f "$block"
-}
-
-# slice_fence_settings <lang> <slice-file>
-# The settings lines (as rc_settings) of slice_fence_block's block — the form a
-# config copy is compared in (`ini` for shell's .shellcheckrc, `toml` for
-# python's ruff.toml). TOML table headers like `[lint]` are kept, so a setting
-# moved between tables is drift. Empty whenever slice_fence_block is.
-slice_fence_settings() {
-    local raw="$WORKDIR/settings.$$"
-    slice_fence_block "$@" >"$raw"
-    rc_settings "$raw"
-    command rm -f "$raw"
 }
 
 # A minimal fixture contract with three required headings.
@@ -409,94 +302,6 @@ test_python_slice_conftest_behavior() {
         "The loader driver ran to its last check (got: $out)"
     assert_output_empty "$(command printf '%s\n' "$out" | command grep -v '^ok ' || true)" \
         "The conftest loader keeps every promised behavior"
-}
-
-# required_pin <file>
-# Prints the bare version from a top-level `required-version = "==X.Y.Z"` line
-# (ruff.toml, uv.toml), or nothing when there is none.
-required_pin() {
-    local line
-    while IFS= read -r line || [ -n "$line" ]; do
-        case "$line" in
-            'required-version = "=='*'"')
-                line="${line#*==}"
-                command printf '%s\n' "${line%\"}"
-                return 0
-                ;;
-        esac
-    done <"$1"
-}
-
-# slice_ci_images <slice-file>
-# Prints `<job> <image>` for each GitLab job in the slice: a column-0 `name:`
-# line names the job, and its `  image:` line (comment stripped) names the image.
-slice_ci_images() {
-    local line job="" img
-    while IFS= read -r line || [ -n "$line" ]; do
-        case "$line" in
-            [a-z]*:) job="${line%:}" ;;
-            '  image: '*)
-                img="${line#  image: }"
-                img="${img%% *}"
-                command printf '%s %s\n' "$job" "$img"
-                ;;
-        esac
-    done <"$1"
-}
-
-# fence_after_label <label> <slice-file>
-# Prints, verbatim, the first fence that follows the line naming <label> as a
-# backticked path (e.g. `uv.toml` — required.) — the block the slice says IS
-# that file. Empty when the label or its fence is absent or unterminated.
-fence_after_label() {
-    # Every fence is tracked (fence_run/fence_closes, as slice_fence_block
-    # does), so a label-shaped line INSIDE an earlier fence is content and can
-    # never arm; only a fence opened while armed is captured.
-    local label="$1" line armed=0 fence="" capture=0 block="$WORKDIR/label.$$"
-    : >"$block"
-    while IFS= read -r line || [ -n "$line" ]; do
-        if [ -n "$fence" ]; then
-            if fence_closes "$fence" "$line"; then
-                if [ "$capture" -eq 1 ]; then
-                    command cat "$block"
-                    command rm -f "$block"
-                    return 0
-                fi
-                fence=""
-            elif [ "$capture" -eq 1 ]; then
-                command printf '%s\n' "$line" >>"$block"
-            fi
-            continue
-        fi
-        fence_run "$line"
-        if [ -n "$FENCE_RUN" ]; then
-            fence="$FENCE_RUN"
-            [ "$armed" -eq 1 ] && capture=1
-            continue
-        fi
-        case "$line" in
-            '`'"$label"'` '*) armed=1 ;;
-        esac
-    done <"$2"
-    command rm -f "$block"
-}
-
-# table_pin <tool> <slice-file>
-# Prints the `Pinned version` cell of <tool>'s row in the Tools & versions table
-# (the third column), trimmed.
-table_pin() {
-    local line cell
-    while IFS= read -r line || [ -n "$line" ]; do
-        case "$line" in
-            "| $1 "*)
-                cell="${line#|*|*|}"
-                cell="${cell%%|*}"
-                cell="${cell#"${cell%%[![:space:]]*}"}"
-                command printf '%s\n' "${cell%"${cell##*[![:space:]]}"}"
-                return 0
-                ;;
-        esac
-    done <"$2"
 }
 
 # ci_image_problems <slice-file> <ruff-pin> <uv-pin>
