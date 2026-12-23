@@ -393,7 +393,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 [[package]]
 name = "containers-common"
 version = "0.1.0"
-source = "git+https://github.com/joshjhall/containers?rev=ece35a1a6dae37c66f310f92dc7f14284564d7c3#ece35a1a6dae37c66f310f92dc7f14284564d7c3"
+source = "git+https://github.com/joshjhall/containers?rev=3e3d0076015afacf26705410c71c7aa824aa5906#3e3d0076015afacf26705410c71c7aa824aa5906"
 dependencies = [
  "indexmap",
  "minijinja",

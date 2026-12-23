@@ -133,8 +133,6 @@ fn demand(
     }
     // `Any` hands back a lone range unchecked, even one like `>=3.0, <1.0`.
     // Intersecting it with itself is what tests it for emptiness.
-    // That test reads a partial `=1.2` or `<=1.2` as 1.2.0, so it wrongly
-    // rejects `>=1.2.5, <=1.2` (joshjhall/containers#2044).
     if constraint.intersect(&constraint).is_err() {
         return Err(Conflict::Disjoint(summary));
     }
@@ -152,6 +150,11 @@ fn demand(
 /// the demands that overlap each pick, and sets that allow the same demands
 /// are interchangeable. Keeping one of each bounds the search by the number of
 /// distinct intersections, at most quadratic in the number of demands.
+///
+/// Semver lets a range match a pre-release only if one of its bounds names a
+/// pre-release of the same version, and intersecting pools those bounds. That
+/// can only add matches, so two demands that conflict here share no version
+/// that each accepts alone, and a third demand cannot reconcile them.
 fn satisfiable(choices: &[Vec<Demand>]) -> bool {
     let demands: Vec<&Constraint> = choices.iter().flatten().map(|d| &d.constraint).collect();
     let overlaps: Vec<Vec<bool>> = demands
