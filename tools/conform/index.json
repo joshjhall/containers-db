@@ -1,16 +1,26 @@
 {
-  "schemaVersion": 1,
-  "id": "conform",
-  "display_name": "Conform",
-  "kind": "cli",
-  "homepage": "https://github.com/siderolabs/conform",
-  "source_repo": "https://github.com/siderolabs/conform",
-  "license": "MPL-2.0",
   "activity": {
-    "score": "maintained",
-    "scan_cadence_days": 30,
-    "scanned_at": "2026-11-17T00:00:00Z"
+    "scan_cadence_days": 7,
+    "scanned_at": "2026-12-22T19:46:33Z",
+    "score": "active",
+    "signals": {
+      "last_commit_at": "2026-12-20T18:19:40Z",
+      "last_release_at": "2026-11-09T12:13:25Z",
+      "open_advisories": 0,
+      "releases_last_90d": 2
+    }
   },
+  "available": [
+    {
+      "version": "0.1.0-alpha.31"
+    },
+    {
+      "version": "0.1.0-alpha.32"
+    },
+    {
+      "version": "0.1.0-alpha.33"
+    }
+  ],
   "channels": {
     "stable": {
       "default": true,
@@ -18,11 +28,13 @@
     }
   },
   "default_version": "0.1.0-alpha.31",
-  "available": [
-    {
-      "version": "0.1.0-alpha.31"
-    }
-  ],
+  "display_name": "Conform",
+  "homepage": "https://github.com/siderolabs/conform",
+  "id": "conform",
+  "kind": "cli",
+  "license": "MPL-2.0",
+  "schemaVersion": 1,
+  "source_repo": "https://github.com/siderolabs/conform",
   "validation_tiers": {
     "tier2": {
       "available": true,
