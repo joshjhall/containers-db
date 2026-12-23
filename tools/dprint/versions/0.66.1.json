@@ -1,0 +1,77 @@
+{
+  "channel": "stable",
+  "install_methods": [
+    {
+      "binaries": [
+        "dprint"
+      ],
+      "dependencies": [
+        {
+          "tool": "ca_certificates"
+        }
+      ],
+      "method_kind": "binary-tarball",
+      "name": "dprint-amd64",
+      "platform": {
+        "arch": [
+          "amd64"
+        ],
+        "os": [
+          "debian",
+          "ubuntu",
+          "rhel",
+          "alpine"
+        ]
+      },
+      "prefix": "/usr/local",
+      "source_url_template": "https://github.com/dprint/dprint/releases/download/0.66.1/dprint-x86_64-unknown-linux-musl.zip",
+      "strip_components": 0,
+      "verification": {
+        "algorithm": "sha256",
+        "pinned_checksum": "ef4015037160f1137120eb2e10f89350803bbf55dd055e3922a64762efb10d39",
+        "tier": 2
+      }
+    },
+    {
+      "binaries": [
+        "dprint"
+      ],
+      "dependencies": [
+        {
+          "tool": "ca_certificates"
+        }
+      ],
+      "method_kind": "binary-tarball",
+      "name": "dprint-arm64",
+      "platform": {
+        "arch": [
+          "arm64"
+        ],
+        "os": [
+          "debian",
+          "ubuntu",
+          "rhel",
+          "alpine"
+        ]
+      },
+      "prefix": "/usr/local",
+      "source_url_template": "https://github.com/dprint/dprint/releases/download/0.66.1/dprint-aarch64-unknown-linux-musl.zip",
+      "strip_components": 0,
+      "verification": {
+        "algorithm": "sha256",
+        "pinned_checksum": "2f1178a8448b605736a105fabd7025421f6ddebe7096643502bf3fddaa7e2c8e",
+        "tier": 2
+      }
+    }
+  ],
+  "metadata": {
+    "added_at": "2026-12-22T19:46:33Z",
+    "schema_version": 1,
+    "updated_at": "2026-12-22T19:46:33Z"
+  },
+  "released": "2026-12-01",
+  "schemaVersion": 1,
+  "tested": [],
+  "tool": "dprint",
+  "version": "0.66.1"
+}

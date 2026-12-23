@@ -1,16 +1,62 @@
 {
-  "schemaVersion": 1,
-  "id": "dprint",
-  "display_name": "dprint",
-  "kind": "cli",
-  "homepage": "https://github.com/dprint/dprint",
-  "source_repo": "https://github.com/dprint/dprint",
-  "license": "MIT",
   "activity": {
-    "score": "active",
-    "scan_cadence_days": 30,
-    "scanned_at": "2026-11-17T00:00:00Z"
+    "scan_cadence_days": 1,
+    "scanned_at": "2026-12-22T19:46:33Z",
+    "score": "very-active",
+    "signals": {
+      "last_commit_at": "2026-12-21T22:56:57Z",
+      "last_release_at": "2026-12-21T20:45:54Z",
+      "open_advisories": 0,
+      "releases_last_90d": 20
+    }
   },
+  "available": [
+    {
+      "version": "0.61.1"
+    },
+    {
+      "version": "0.62.0"
+    },
+    {
+      "version": "0.63.0"
+    },
+    {
+      "version": "0.64.0"
+    },
+    {
+      "version": "0.64.1"
+    },
+    {
+      "version": "0.64.2"
+    },
+    {
+      "version": "0.64.3"
+    },
+    {
+      "version": "0.65.0"
+    },
+    {
+      "version": "0.66.0"
+    },
+    {
+      "version": "0.66.1"
+    },
+    {
+      "version": "0.66.2"
+    },
+    {
+      "version": "0.66.3"
+    },
+    {
+      "version": "0.67.0"
+    },
+    {
+      "version": "0.67.1"
+    },
+    {
+      "version": "0.67.2"
+    }
+  ],
   "channels": {
     "stable": {
       "default": true,
@@ -18,11 +64,13 @@
     }
   },
   "default_version": "0.61.1",
-  "available": [
-    {
-      "version": "0.61.1"
-    }
-  ],
+  "display_name": "dprint",
+  "homepage": "https://github.com/dprint/dprint",
+  "id": "dprint",
+  "kind": "cli",
+  "license": "MIT",
+  "schemaVersion": 1,
+  "source_repo": "https://github.com/dprint/dprint",
   "validation_tiers": {
     "tier2": {
       "available": true,
