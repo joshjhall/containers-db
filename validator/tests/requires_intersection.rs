@@ -445,16 +445,28 @@ fn a_repeated_calver_bound_does_not_hide_a_contradiction() {
     );
 }
 
-/// `<=1.2` allows every 1.2 patch, not only 1.2.0.
+/// `<=1.2` and `=1.2` allow every 1.2 patch, not only 1.2.0, and no 1.3.
 #[test]
 fn a_partial_upper_bound_covers_its_whole_series() {
-    let docs: &[Doc] = &[("cli_a", "1.0.0", &[">=1.2.5, <=1.2"])];
-    assert_eq!(diagnostics(docs), [""; 0]);
-    let docs: &[Doc] = &[
-        ("cli_a", "1.0.0", &[">=1.2.3"]),
-        ("cli_c", "1.0.0", &["<=1.2"]),
-    ];
-    assert_eq!(diagnostics(docs), [""; 0]);
+    for upper in ["<=1.2", "=1.2"] {
+        let alone = format!(">=1.2.5, {upper}");
+        assert_eq!(diagnostics(&[("cli_a", "1.0.0", &[&alone])]), [""; 0]);
+        let docs: &[Doc] = &[
+            ("cli_a", "1.0.0", &[">=1.2.3"]),
+            ("cli_c", "1.0.0", &[upper]),
+        ];
+        assert_eq!(diagnostics(docs), [""; 0]);
+        assert_unsatisfiable(
+            &[
+                ("cli_a", "1.0.0", &[">=1.3.0"]),
+                ("cli_c", "1.0.0", &[upper]),
+            ],
+            &format!(
+                "tools/cli_a/versions/1.0.0.json:/requires/0 (>=1.3.0); \
+                 tools/cli_c/versions/1.0.0.json:/requires/0 ({upper})"
+            ),
+        );
+    }
 }
 
 /// `>1.2` starts at 1.3.0, so nothing is left below that.
