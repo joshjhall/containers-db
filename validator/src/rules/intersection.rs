@@ -150,6 +150,11 @@ fn demand(
 /// the demands that overlap each pick, and sets that allow the same demands
 /// are interchangeable. Keeping one of each bounds the search by the number of
 /// distinct intersections, at most quadratic in the number of demands.
+///
+/// Semver lets a range match a pre-release only if one of its bounds names a
+/// pre-release of the same version, and intersecting pools those bounds. That
+/// can only add matches, so two demands that conflict here share no version
+/// that each accepts alone, and a third demand cannot reconcile them.
 fn satisfiable(choices: &[Vec<Demand>]) -> bool {
     let demands: Vec<&Constraint> = choices.iter().flatten().map(|d| &d.constraint).collect();
     let overlaps: Vec<Vec<bool>> = demands
