@@ -46,6 +46,13 @@ fn repo(docs: &[Doc]) -> (TempDir, Vec<PathBuf>) {
     (tmp, files)
 }
 
+fn set_cli_b_style(tmp: &TempDir, style: &str) {
+    let index = json!({
+        "schemaVersion": 1, "id": "cli_b", "kind": "cli", "version_style": style
+    });
+    fs::write(tmp.path().join("tools/cli_b/index.json"), index.to_string()).unwrap();
+}
+
 fn diagnostics(docs: &[Doc]) -> Vec<String> {
     diagnostics_in(&repo(docs).0)
 }
@@ -201,10 +208,7 @@ fn an_opaque_pin_is_taken_literally() {
         ("cli_a", "1.0.0", &["pin 3.1~rc1"]),
         ("cli_c", "1.0.0", &["pin 3.1"]),
     ]);
-    let index = json!({
-        "schemaVersion": 1, "id": "cli_b", "kind": "cli", "version_style": "opaque"
-    });
-    fs::write(tmp.path().join("tools/cli_b/index.json"), index.to_string()).unwrap();
+    set_cli_b_style(&tmp, "opaque");
     assert_eq!(
         diagnostics_in(&tmp),
         [
@@ -222,10 +226,7 @@ fn a_calver_pin_is_an_exact_range() {
             ("cli_a", "1.0.0", &["pin 2026.04"]),
             ("cli_c", "1.0.0", &[range]),
         ]);
-        let index = json!({
-            "schemaVersion": 1, "id": "cli_b", "kind": "cli", "version_style": "calver"
-        });
-        fs::write(tmp.path().join("tools/cli_b/index.json"), index.to_string()).unwrap();
+        set_cli_b_style(&tmp, "calver");
         let found = diagnostics_in(&tmp);
         assert_eq!(found.len(), conflicts, "{range}: {found:?}");
         assert!(
@@ -420,16 +421,52 @@ fn a_range_that_contradicts_itself_fails() {
 #[test]
 fn a_calver_range_that_contradicts_itself_fails() {
     let (tmp, _) = repo(&[("cli_a", "1.0.0", &[">=2027.01, <2026.01"])]);
-    let index = json!({
-        "schemaVersion": 1, "id": "cli_b", "kind": "cli", "version_style": "calver"
-    });
-    fs::write(tmp.path().join("tools/cli_b/index.json"), index.to_string()).unwrap();
+    set_cli_b_style(&tmp, "calver");
     assert_eq!(
         diagnostics_in(&tmp),
         [
             "[catalog-wide]: requires[] intersection on `cli_b` is unsatisfiable — \
           tools/cli_a/versions/1.0.0.json:/requires/0 (>=2027.01, <2026.01)"
         ]
+    );
+}
+
+/// The later, looser `>=2025.01` must not replace `>=2027.01`.
+#[test]
+fn a_repeated_calver_bound_does_not_hide_a_contradiction() {
+    let (tmp, _) = repo(&[("cli_a", "1.0.0", &[">=2027.01, >=2025.01, <2026.01"])]);
+    set_cli_b_style(&tmp, "calver");
+    assert_eq!(
+        diagnostics_in(&tmp),
+        [
+            "[catalog-wide]: requires[] intersection on `cli_b` is unsatisfiable — \
+          tools/cli_a/versions/1.0.0.json:/requires/0 (>=2027.01, >=2025.01, <2026.01)"
+        ]
+    );
+}
+
+/// `<=1.2` allows every 1.2 patch, not only 1.2.0.
+#[test]
+fn a_partial_upper_bound_covers_its_whole_series() {
+    let docs: &[Doc] = &[("cli_a", "1.0.0", &[">=1.2.5, <=1.2"])];
+    assert_eq!(diagnostics(docs), [""; 0]);
+    let docs: &[Doc] = &[
+        ("cli_a", "1.0.0", &[">=1.2.3"]),
+        ("cli_c", "1.0.0", &["<=1.2"]),
+    ];
+    assert_eq!(diagnostics(docs), [""; 0]);
+}
+
+/// `>1.2` starts at 1.3.0, so nothing is left below that.
+#[test]
+fn a_partial_lower_bound_excludes_its_whole_series() {
+    assert_unsatisfiable(
+        &[
+            ("cli_a", "1.0.0", &[">1.2"]),
+            ("cli_c", "1.0.0", &["<1.3.0"]),
+        ],
+        "tools/cli_a/versions/1.0.0.json:/requires/0 (>1.2); \
+         tools/cli_c/versions/1.0.0.json:/requires/0 (<1.3.0)",
     );
 }
 

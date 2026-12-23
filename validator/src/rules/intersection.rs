@@ -133,8 +133,6 @@ fn demand(
     }
     // `Any` hands back a lone range unchecked, even one like `>=3.0, <1.0`.
     // Intersecting it with itself is what tests it for emptiness.
-    // That test reads a partial `=1.2` or `<=1.2` as 1.2.0, so it wrongly
-    // rejects `>=1.2.5, <=1.2` (joshjhall/containers#2044).
     if constraint.intersect(&constraint).is_err() {
         return Err(Conflict::Disjoint(summary));
     }
