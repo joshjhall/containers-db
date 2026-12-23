@@ -1,16 +1,23 @@
 {
-  "schemaVersion": 1,
-  "id": "shfmt",
-  "display_name": "shfmt",
-  "kind": "cli",
-  "homepage": "https://github.com/mvdan/sh",
-  "source_repo": "https://github.com/mvdan/sh",
-  "license": "BSD-3-Clause",
   "activity": {
+    "scan_cadence_days": 7,
+    "scanned_at": "2026-12-22T19:46:33Z",
     "score": "active",
-    "scan_cadence_days": 30,
-    "scanned_at": "2026-11-17T00:00:00Z"
+    "signals": {
+      "last_commit_at": "2026-12-22T17:21:27Z",
+      "last_release_at": "2026-12-01T14:26:00Z",
+      "open_advisories": 0,
+      "releases_last_90d": 1
+    }
   },
+  "available": [
+    {
+      "version": "3.14.1"
+    },
+    {
+      "version": "3.15.0"
+    }
+  ],
   "channels": {
     "stable": {
       "default": true,
@@ -18,11 +25,13 @@
     }
   },
   "default_version": "3.14.1",
-  "available": [
-    {
-      "version": "3.14.1"
-    }
-  ],
+  "display_name": "shfmt",
+  "homepage": "https://github.com/mvdan/sh",
+  "id": "shfmt",
+  "kind": "cli",
+  "license": "BSD-3-Clause",
+  "schemaVersion": 1,
+  "source_repo": "https://github.com/mvdan/sh",
   "validation_tiers": {
     "tier2": {
       "available": true,
