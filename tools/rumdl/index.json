@@ -1,13 +1,13 @@
 {
   "activity": {
     "scan_cadence_days": 1,
-    "scanned_at": "2026-12-22T19:46:33Z",
+    "scanned_at": "2026-12-24T01:00:26Z",
     "score": "very-active",
     "signals": {
-      "last_commit_at": "2026-12-22T14:03:58Z",
-      "last_release_at": "2026-12-20T21:16:22Z",
-      "open_advisories": 0,
-      "releases_last_90d": 18
+      "last_commit_at": "2026-12-24T00:50:36Z",
+      "last_release_at": "2026-12-23T22:14:19Z",
+      "open_advisories": 1,
+      "releases_last_90d": 19
     }
   },
   "available": [
@@ -64,6 +64,9 @@
     },
     {
       "version": "0.4.3"
+    },
+    {
+      "version": "0.4.4"
     }
   ],
   "channels": {
