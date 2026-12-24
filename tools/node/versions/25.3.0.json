@@ -1028,6 +1028,156 @@
       "image_digest": "sha256:0751b0e0ed09a274bc93d9c91d4aa47f94359e6b5abe0725ac0d7734e0718b6f",
       "duration_seconds": 6.9907314,
       "error_class": "validate"
+    },
+    {
+      "os": "debian",
+      "os_version": "12",
+      "arch": "amd64",
+      "tested_at": "2026-12-24T12:45:52.38218166Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51587117522",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-amd64",
+      "image_digest": "sha256:7967c08eef1a7b8bb76188ecabf5b60be4a5c42f8ca784c5908b94917568a54e",
+      "duration_seconds": 5.735133335,
+      "version_output": "v25.3.0",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419~deb12u2"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "12.2.0-14+deb12u1"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "debian",
+      "os_version": "13",
+      "arch": "amd64",
+      "tested_at": "2026-12-24T12:46:25.250252367Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51587117522",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-13-amd64",
+      "image_digest": "sha256:e79585e122761873dd2cb0fb6909dd4f01a80dbe27f803546136766bf0aae361",
+      "duration_seconds": 7.915780994,
+      "version_output": "v25.3.0",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419+deb13u1"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "14.2.0-19"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "rhel",
+      "os_version": "10",
+      "arch": "amd64",
+      "tested_at": "2026-12-24T12:48:09.129512002Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51587117522",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-10-amd64",
+      "image_digest": "sha256:fd35bad1fe86c85325f58e9de07bac850af3ade7d01276e2212a99a7ea7bcd49",
+      "duration_seconds": 4.8108205,
+      "version_output": "v25.3.0",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "2026.2.92_v9.0.319-100.3.el10_2"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic",
+          "version": "14.4.1-5.el10_3"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "rhel",
+      "os_version": "9",
+      "arch": "amd64",
+      "tested_at": "2026-12-24T12:48:39.380831363Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51587117522",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-9-amd64",
+      "image_digest": "sha256:e223ac91d52bc7bd8539c3566ccadcba1ef18250b7ab68152259c1d327e77fd0",
+      "duration_seconds": 5.942786917,
+      "version_output": "v25.3.0",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "2026.2.92_v9.0.319-90.3.el9_8"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic",
+          "version": "11.5.0-17.el9_9"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "24.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-24T12:47:24.312336666Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51587117522",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-24.04-amd64",
+      "image_digest": "sha256:f9269079ab8999d31568d710f62ab8eda310218a6d27946470b063a5b383d3f7",
+      "duration_seconds": 10.595416853,
+      "version_output": "v25.3.0",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.24.04.1"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "14.2.0-4ubuntu2~24.04.2"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "26.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-24T12:45:25.159209198Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51587117522",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-26.04-amd64",
+      "image_digest": "sha256:4ff9facb841251a3755715479679afca54cf416f0dbac3096e51d28530076ae5",
+      "duration_seconds": 10.79307133,
+      "version_output": "v25.3.0",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.26.04.1"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "16-20260322-1ubuntu1.1"
+        }
+      ],
+      "verification_tier": 1
     }
   ]
 }
