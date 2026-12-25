@@ -1189,6 +1189,31 @@
         }
       ],
       "verification_tier": 1
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "24.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T12:29:23.734449097Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51784977025",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-24.04-amd64",
+      "image_digest": "sha256:f9269079ab8999d31568d710f62ab8eda310218a6d27946470b063a5b383d3f7",
+      "duration_seconds": 8.846224418,
+      "version_output": "v25.8.2",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.24.04.1"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "14.2.0-4ubuntu2~24.04.2"
+        }
+      ],
+      "verification_tier": 1
     }
   ]
 }
