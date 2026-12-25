@@ -273,7 +273,550 @@
       "status": "supported"
     }
   ],
-  "tested": [],
+  "tested": [
+    {
+      "os": "alpine",
+      "os_version": "3.22",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T20:14:11.875342401Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.22-amd64",
+      "image_digest": "sha256:39ef69fa6effb73d93a2696e66461e80738ede173a0932b3f5927c3a0a6fb8e5",
+      "duration_seconds": 21.010969703,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc"
+        },
+        {
+          "tool": "musl_dev",
+          "package": "musl-dev"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "alpine",
+      "os_version": "3.22",
+      "arch": "arm64",
+      "tested_at": "2026-12-25T20:14:03.360445412Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.22-arm64",
+      "image_digest": "sha256:de6cbd39a65d98faab8cb67236fea7f43e198c1164b90cb55f1a76d9268c1390",
+      "duration_seconds": 14.347603319,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc"
+        },
+        {
+          "tool": "musl_dev",
+          "package": "musl-dev"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "alpine",
+      "os_version": "3.23",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T20:14:43.35897189Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.23-amd64",
+      "image_digest": "sha256:160a2257b8b8b93872a41635e66aeaddbcebf8779636005e4d96ca2221e5b477",
+      "duration_seconds": 28.084584899,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc"
+        },
+        {
+          "tool": "musl_dev",
+          "package": "musl-dev"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "alpine",
+      "os_version": "3.23",
+      "arch": "arm64",
+      "tested_at": "2026-12-25T20:13:41.161450574Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.23-arm64",
+      "image_digest": "sha256:70fb9a4b811a61bf95167e4b508f06f1becea8b2eabf246cf1da6b3b00018960",
+      "duration_seconds": 15.71446329,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc"
+        },
+        {
+          "tool": "musl_dev",
+          "package": "musl-dev"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "alpine",
+      "os_version": "3.24",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T20:14:34.779064676Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.24-amd64",
+      "image_digest": "sha256:f5705480bc44392120ee166ffe998c7777c3a0a19c93b2c4287d145001e9d58a",
+      "duration_seconds": 21.682508578,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc"
+        },
+        {
+          "tool": "musl_dev",
+          "package": "musl-dev"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "alpine",
+      "os_version": "3.24",
+      "arch": "arm64",
+      "tested_at": "2026-12-25T20:12:42.432915394Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.24-arm64",
+      "image_digest": "sha256:b7cc2378555f23fc18c8e186e671378d567a8e1f83d39fe4c4b9a9325995d2bd",
+      "duration_seconds": 14.34042461,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc"
+        },
+        {
+          "tool": "musl_dev",
+          "package": "musl-dev"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "debian",
+      "os_version": "12",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T20:13:03.68493989Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-amd64",
+      "image_digest": "sha256:7967c08eef1a7b8bb76188ecabf5b60be4a5c42f8ca784c5908b94917568a54e",
+      "duration_seconds": 18.147168303,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419~deb12u2"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "4:12.2.0-3"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "libc6-dev",
+          "version": "2.36-9+deb12u15"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "debian",
+      "os_version": "12",
+      "arch": "arm64",
+      "tested_at": "2026-12-25T20:14:22.002538151Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-arm64",
+      "image_digest": "sha256:f83d20ccc6e05e35c8b7a0b2e4d940c9c691c0665ca7546cd163661bea9461bb",
+      "duration_seconds": 16.17975978,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419~deb12u2"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "4:12.2.0-3"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "libc6-dev",
+          "version": "2.36-9+deb12u15"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "debian",
+      "os_version": "13",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T20:13:45.05808726Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-13-amd64",
+      "image_digest": "sha256:e79585e122761873dd2cb0fb6909dd4f01a80dbe27f803546136766bf0aae361",
+      "duration_seconds": 18.062061838,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419+deb13u1"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "4:14.2.0-1"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "libc6-dev",
+          "version": "2.41-12+deb13u6"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "debian",
+      "os_version": "13",
+      "arch": "arm64",
+      "tested_at": "2026-12-25T20:13:49.694940357Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-13-arm64",
+      "image_digest": "sha256:b4d2e1d6eef1636bd2930a48494749b89bdd67c164c016cda0b6bf0c7c929bd1",
+      "duration_seconds": 15.213410265,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419+deb13u1"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "4:14.2.0-1"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "libc6-dev",
+          "version": "2.41-12+deb13u6"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "rhel",
+      "os_version": "10",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T20:14:05.247621862Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-10-amd64",
+      "image_digest": "sha256:fd35bad1fe86c85325f58e9de07bac850af3ade7d01276e2212a99a7ea7bcd49",
+      "duration_seconds": 16.973646046,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "2026.2.92_v9.0.319-100.3.el10_2"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "14.4.1-5.el10_3"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "glibc-devel",
+          "version": "2.39-147.el10_3.3"
+        },
+        {
+          "tool": "util_linux",
+          "package": "util-linux",
+          "version": "2.40.2-24.el10_3.24"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "rhel",
+      "os_version": "10",
+      "arch": "arm64",
+      "tested_at": "2026-12-25T20:12:41.925251057Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-10-arm64",
+      "image_digest": "sha256:3740e32fe551df4636d086d8248caa89b819a98ddf1a61580e1d63395f7dc4b2",
+      "duration_seconds": 15.022273472,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "2026.2.92_v9.0.319-100.3.el10_2"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "14.4.1-5.el10_3"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "glibc-devel",
+          "version": "2.39-147.el10_3.3"
+        },
+        {
+          "tool": "util_linux",
+          "package": "util-linux",
+          "version": "2.40.2-24.el10_3.24"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "rhel",
+      "os_version": "9",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T20:13:43.054772417Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-9-amd64",
+      "image_digest": "sha256:e223ac91d52bc7bd8539c3566ccadcba1ef18250b7ab68152259c1d327e77fd0",
+      "duration_seconds": 18.023015917,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "2026.2.92_v9.0.319-90.3.el9_8"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "11.5.0-17.el9_9"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "glibc-devel",
+          "version": "2.34-290.el9_9.3"
+        },
+        {
+          "tool": "util_linux",
+          "package": "util-linux",
+          "version": "2.37.4-28.el9_9.1"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "rhel",
+      "os_version": "9",
+      "arch": "arm64",
+      "tested_at": "2026-12-25T20:13:56.889570586Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-9-arm64",
+      "image_digest": "sha256:80c0a33dc612a4d0af3a3400eb5e9597bdc9aa126e2df506c2500d874600ee8e",
+      "duration_seconds": 14.351749368,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "2026.2.92_v9.0.319-90.3.el9_8"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "11.5.0-17.el9_9"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "glibc-devel",
+          "version": "2.34-290.el9_9.3"
+        },
+        {
+          "tool": "util_linux",
+          "package": "util-linux",
+          "version": "2.37.4-28.el9_9.1"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "24.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T20:14:29.863474138Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-24.04-amd64",
+      "image_digest": "sha256:f9269079ab8999d31568d710f62ab8eda310218a6d27946470b063a5b383d3f7",
+      "duration_seconds": 28.071035253,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.24.04.1"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "4:13.2.0-7ubuntu1"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "libc6-dev",
+          "version": "2.39-0ubuntu8.14"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "24.04",
+      "arch": "arm64",
+      "tested_at": "2026-12-25T20:13:30.174651115Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-24.04-arm64",
+      "image_digest": "sha256:aa4d3d31f49009de82e28e660e36e0254869393fa4197036726e4c41bb7c8191",
+      "duration_seconds": 23.034972973,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.24.04.1"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "4:13.2.0-7ubuntu1"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "libc6-dev",
+          "version": "2.39-0ubuntu8.14"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "26.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-25T20:15:04.311021723Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-26.04-amd64",
+      "image_digest": "sha256:4ff9facb841251a3755715479679afca54cf416f0dbac3096e51d28530076ae5",
+      "duration_seconds": 26.517050761,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.26.04.1"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "4:15.2.0-5ubuntu1"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "libc6-dev",
+          "version": "2.43-2ubuntu2.9"
+        }
+      ],
+      "verification_tier": 3
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "26.04",
+      "arch": "arm64",
+      "tested_at": "2026-12-25T20:15:00.471399792Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51841306450",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-26.04-arm64",
+      "image_digest": "sha256:3313387d6583f7201595c120fb5e48cb2f7078d3c4e689acbec350f0506442bb",
+      "duration_seconds": 25.133160045,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.26.04.1"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "4:15.2.0-5ubuntu1"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "libc6-dev",
+          "version": "2.43-2ubuntu2.9"
+        }
+      ],
+      "verification_tier": 3
+    }
+  ],
   "tool": "rust",
   "version": "1.101.0"
 }
