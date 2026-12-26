@@ -1090,6 +1090,56 @@
         }
       ],
       "verification_tier": 1
+    },
+    {
+      "os": "debian",
+      "os_version": "12",
+      "arch": "amd64",
+      "tested_at": "2026-12-26T11:53:45.99331775Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51943450494",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-amd64",
+      "image_digest": "sha256:e403f7c9d5e046b0c250b6b6e8a689dccba7538b68d9f97819d6d37a653093ae",
+      "duration_seconds": 5.6133157019999995,
+      "version_output": "v26.13.1",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419~deb12u2"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "12.2.0-14+deb12u1"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "debian",
+      "os_version": "13",
+      "arch": "amd64",
+      "tested_at": "2026-12-26T11:54:22.830551902Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51943450494",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-13-amd64",
+      "image_digest": "sha256:367d515b22b2d60295747702aa7d41c18a8f58b51af3c48ff27cd452c91d73b5",
+      "duration_seconds": 6.774715331,
+      "version_output": "v26.13.1",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419+deb13u1"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "14.2.0-19"
+        }
+      ],
+      "verification_tier": 1
     }
   ],
   "tool": "node",

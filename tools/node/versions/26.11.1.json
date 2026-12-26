@@ -1077,6 +1077,131 @@
         }
       ],
       "verification_tier": 1
+    },
+    {
+      "os": "debian",
+      "os_version": "13",
+      "arch": "amd64",
+      "tested_at": "2026-12-26T11:51:47.9454397Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51943450494",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-13-amd64",
+      "image_digest": "sha256:367d515b22b2d60295747702aa7d41c18a8f58b51af3c48ff27cd452c91d73b5",
+      "duration_seconds": 5.657889029,
+      "version_output": "v26.11.1",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419+deb13u1"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "14.2.0-19"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "rhel",
+      "os_version": "10",
+      "arch": "amd64",
+      "tested_at": "2026-12-26T11:54:20.039570655Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51943450494",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-10-amd64",
+      "image_digest": "sha256:bb624bbc502a20c2bef18a48537d00f3b91b38af470e06b3b4fbe201c21e6cab",
+      "duration_seconds": 4.4064122900000005,
+      "version_output": "v26.11.1",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "2026.2.92_v9.0.319-100.3.el10_2"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic",
+          "version": "14.4.1-5.el10_3"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "rhel",
+      "os_version": "9",
+      "arch": "amd64",
+      "tested_at": "2026-12-26T11:54:20.843029407Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51943450494",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-rhel-9-amd64",
+      "image_digest": "sha256:69c0fbeaa368f2cdfa7c514bb9ff7c4db03ab1bcb2a5a21aad82227ff1e0e80c",
+      "duration_seconds": 4.83987455,
+      "version_output": "v26.11.1",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "2026.2.92_v9.0.319-90.3.el9_8"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic",
+          "version": "11.5.0-17.el9_9"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "24.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-26T11:53:27.480067229Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51943450494",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-24.04-amd64",
+      "image_digest": "sha256:a013e7efd66d4e8bb59649de2f24947ad381309939bc077b5bbe302a16080cf7",
+      "duration_seconds": 8.960724097,
+      "version_output": "v26.11.1",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.24.04.1"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "14.2.0-4ubuntu2~24.04.2"
+        }
+      ],
+      "verification_tier": 1
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "26.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-26T11:53:20.648810009Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51943450494",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-26.04-amd64",
+      "image_digest": "sha256:e7a4f9848ca5bc846e4662f3dfecc4a0caf5934a0bab36a2d962ba90435738e7",
+      "duration_seconds": 9.964006574,
+      "version_output": "v26.11.1",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.26.04.1"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "16-20260322-1ubuntu1.1"
+        }
+      ],
+      "verification_tier": 1
     }
   ]
 }
