@@ -1189,6 +1189,31 @@
         }
       ],
       "verification_tier": 1
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "26.04",
+      "arch": "amd64",
+      "tested_at": "2026-12-26T11:53:25.429822018Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/51943450494",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-26.04-amd64",
+      "image_digest": "sha256:e7a4f9848ca5bc846e4662f3dfecc4a0caf5934a0bab36a2d962ba90435738e7",
+      "duration_seconds": 9.816039218,
+      "version_output": "v26.7.0",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.26.04.1"
+        },
+        {
+          "tool": "libatomic",
+          "package": "libatomic1",
+          "version": "16-20260322-1ubuntu1.1"
+        }
+      ],
+      "verification_tier": 1
     }
   ]
 }
