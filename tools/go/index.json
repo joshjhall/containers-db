@@ -1,11 +1,11 @@
 {
   "activity": {
     "scan_cadence_days": 1,
-    "scanned_at": "2026-11-10T22:03:40Z",
+    "scanned_at": "2026-12-08T22:46:42Z",
     "score": "very-active",
     "signals": {
-      "last_release_at": "2026-11-10T00:00:00Z",
-      "releases_last_90d": 13
+      "last_release_at": "2026-12-08T00:00:00Z",
+      "releases_last_90d": 8
     }
   },
   "available": [
@@ -211,6 +211,9 @@
       "version": "1.26.11"
     },
     {
+      "version": "1.26.12"
+    },
+    {
       "version": "1.27.0"
     },
     {
@@ -224,6 +227,9 @@
     },
     {
       "version": "1.27.4"
+    },
+    {
+      "version": "1.27.5"
     }
   ],
   "channels": {
