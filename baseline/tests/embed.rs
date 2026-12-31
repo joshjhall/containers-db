@@ -90,12 +90,26 @@ fn table_is_strictly_sorted() {
 
 /// The two tables are built from sibling trees, so neither may hold the
 /// other's files: a platform lookup never returns a template and vice versa.
+/// `README.md` is the one path both trees have, so it must resolve to each
+/// tree's own file; the paths unique to one tree must miss in the other.
 #[test]
 fn tables_do_not_overlap() {
-    let platform_dir = Path::new(repo_baseline::platform::DIR);
-    let templates_dir = Path::new(repo_baseline::TEMPLATES_DIR);
-    assert_ne!(platform_dir, templates_dir);
-    assert_eq!(platform_dir.parent(), templates_dir.parent());
+    let readme_on_disk = |dir: &str| {
+        std::fs::read(Path::new(dir).join("README.md"))
+            .unwrap_or_else(|e| panic!("{dir}/README.md: {e}"))
+    };
+    let template = repo_baseline::get("README.md").expect("templates/README.md embedded");
+    let platform = repo_baseline::platform::get("README.md").expect("platform/README.md embedded");
+    // Compared as bools so a failure doesn't dump both files as byte lists.
+    assert!(template != platform, "both lookups returned one README.md");
+    assert!(
+        template == readme_on_disk(repo_baseline::TEMPLATES_DIR),
+        "get(\"README.md\") is not templates/README.md"
+    );
+    assert!(
+        platform == readme_on_disk(repo_baseline::platform::DIR),
+        "platform::get(\"README.md\") is not platform/README.md"
+    );
     assert_eq!(repo_baseline::get("github.yml"), None);
     assert_eq!(repo_baseline::get("labels.yml"), None);
     assert_eq!(repo_baseline::platform::get("manifest.tsv"), None);

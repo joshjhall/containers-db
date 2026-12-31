@@ -1,0 +1,77 @@
+{
+  "channel": "stable",
+  "install_methods": [
+    {
+      "binaries": [
+        "uv"
+      ],
+      "dependencies": [
+        {
+          "tool": "ca_certificates"
+        }
+      ],
+      "method_kind": "binary-tarball",
+      "name": "uv-amd64",
+      "platform": {
+        "arch": [
+          "amd64"
+        ],
+        "os": [
+          "debian",
+          "ubuntu",
+          "rhel",
+          "alpine"
+        ]
+      },
+      "prefix": "/usr/local",
+      "source_url_template": "https://github.com/astral-sh/uv/releases/download/0.13.2/uv-x86_64-unknown-linux-musl.tar.gz",
+      "strip_components": 1,
+      "verification": {
+        "algorithm": "sha256",
+        "pinned_checksum": "aba5d9e0af3662ee85772c5da147c3824cd6728a50bce6c507ae20672df7e83e",
+        "tier": 2
+      }
+    },
+    {
+      "binaries": [
+        "uv"
+      ],
+      "dependencies": [
+        {
+          "tool": "ca_certificates"
+        }
+      ],
+      "method_kind": "binary-tarball",
+      "name": "uv-arm64",
+      "platform": {
+        "arch": [
+          "arm64"
+        ],
+        "os": [
+          "debian",
+          "ubuntu",
+          "rhel",
+          "alpine"
+        ]
+      },
+      "prefix": "/usr/local",
+      "source_url_template": "https://github.com/astral-sh/uv/releases/download/0.13.2/uv-aarch64-unknown-linux-musl.tar.gz",
+      "strip_components": 1,
+      "verification": {
+        "algorithm": "sha256",
+        "pinned_checksum": "b7444ae484d951d856b1ea0bae8224bf0ea856e9cefe8bd67c6d3f5d98375c78",
+        "tier": 2
+      }
+    }
+  ],
+  "metadata": {
+    "added_at": "2026-12-22T19:46:33Z",
+    "schema_version": 1,
+    "updated_at": "2026-12-22T19:46:33Z"
+  },
+  "released": "2026-10-19",
+  "schemaVersion": 1,
+  "tested": [],
+  "tool": "uv",
+  "version": "0.13.2"
+}

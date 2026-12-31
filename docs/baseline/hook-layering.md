@@ -50,8 +50,10 @@ fmt-sh *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        mapfile -t f < <(git ls-files '*.sh')
-        set -- "${f[@]}"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z '*.sh' >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     [ "$#" -eq 0 ] || shfmt -w -i 4 -ci "$@"
 ```

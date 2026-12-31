@@ -6,8 +6,10 @@ lint-conflicts *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        list="$(git ls-files)"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     # One file at a time, reading grep's three outcomes apart: 0 is a marker,
     # 1 is clean, anything else is a file that could not be read, which must
@@ -38,8 +40,10 @@ lint-large-files *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        list="$(git ls-files)"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     status=0
     for f in "$@"; do
@@ -71,8 +75,10 @@ fmt-config *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        list="$(git ls-files '*.json' '*.yml' '*.yaml')"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z '*.json' '*.yml' '*.yaml' >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     [ "$#" -eq 0 ] || dprint fmt -- "$@"
 
@@ -85,8 +91,10 @@ fmt-toml *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        list="$(git ls-files '*.toml')"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z '*.toml' >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     [ "$#" -eq 0 ] || taplo fmt -- "$@"
 
@@ -99,8 +107,10 @@ lint-md *files:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "$#" -eq 0 ]; then
-        list="$(git ls-files '*.md')"
-        while IFS= read -r f; do if [ -n "$f" ]; then set -- "$@" "$f"; fi; done <<<"$list"
+        list="$(mktemp)"
+        trap 'rm -f "$list"' EXIT
+        git ls-files -z '*.md' >"$list"
+        while IFS= read -r -d '' f; do if [ -e "$f" ] || [ -L "$f" ]; then set -- "$@" "$f"; fi; done <"$list"
     fi
     [ "$#" -eq 0 ] || rumdl check -- "$@"
 

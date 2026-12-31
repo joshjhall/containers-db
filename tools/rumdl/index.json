@@ -1,16 +1,71 @@
 {
-  "schemaVersion": 1,
-  "id": "rumdl",
-  "display_name": "rumdl",
-  "kind": "cli",
-  "homepage": "https://github.com/rvben/rumdl",
-  "source_repo": "https://github.com/rvben/rumdl",
-  "license": "MIT",
   "activity": {
+    "scan_cadence_days": 1,
+    "scanned_at": "2026-12-22T19:46:33Z",
     "score": "very-active",
-    "scan_cadence_days": 30,
-    "scanned_at": "2026-11-17T00:00:00Z"
+    "signals": {
+      "last_commit_at": "2026-12-22T14:03:58Z",
+      "last_release_at": "2026-12-20T21:16:22Z",
+      "open_advisories": 0,
+      "releases_last_90d": 18
+    }
   },
+  "available": [
+    {
+      "version": "0.2.78"
+    },
+    {
+      "version": "0.2.79"
+    },
+    {
+      "version": "0.3.0"
+    },
+    {
+      "version": "0.3.1"
+    },
+    {
+      "version": "0.3.2"
+    },
+    {
+      "version": "0.3.3"
+    },
+    {
+      "version": "0.3.4"
+    },
+    {
+      "version": "0.3.5"
+    },
+    {
+      "version": "0.3.6"
+    },
+    {
+      "version": "0.3.7"
+    },
+    {
+      "version": "0.3.8"
+    },
+    {
+      "version": "0.3.9"
+    },
+    {
+      "version": "0.3.10"
+    },
+    {
+      "version": "0.3.11"
+    },
+    {
+      "version": "0.4.0"
+    },
+    {
+      "version": "0.4.1"
+    },
+    {
+      "version": "0.4.2"
+    },
+    {
+      "version": "0.4.3"
+    }
+  ],
   "channels": {
     "stable": {
       "default": true,
@@ -18,11 +73,13 @@
     }
   },
   "default_version": "0.2.78",
-  "available": [
-    {
-      "version": "0.2.78"
-    }
-  ],
+  "display_name": "rumdl",
+  "homepage": "https://github.com/rvben/rumdl",
+  "id": "rumdl",
+  "kind": "cli",
+  "license": "MIT",
+  "schemaVersion": 1,
+  "source_repo": "https://github.com/rvben/rumdl",
   "validation_tiers": {
     "tier2": {
       "available": true,

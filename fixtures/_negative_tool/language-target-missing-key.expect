@@ -1,0 +1,14 @@
+{
+  "instancePath": "/language_target/config",
+  "keyword": "required",
+  "repair": {
+    "language_target": {
+      "tool": "ruby",
+      "config": {
+        "file": ".rubocop.yml",
+        "key": "AllCops.TargetRubyVersion",
+        "format": "{major}.{minor}"
+      }
+    }
+  }
+}

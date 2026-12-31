@@ -1,0 +1,77 @@
+{
+  "channel": "stable",
+  "install_methods": [
+    {
+      "binaries": [
+        "shellcheck"
+      ],
+      "dependencies": [
+        {
+          "tool": "ca_certificates"
+        }
+      ],
+      "method_kind": "binary-tarball",
+      "name": "shellcheck-amd64",
+      "platform": {
+        "arch": [
+          "amd64"
+        ],
+        "os": [
+          "debian",
+          "ubuntu",
+          "rhel",
+          "alpine"
+        ]
+      },
+      "prefix": "/usr/local",
+      "source_url_template": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz",
+      "strip_components": 1,
+      "verification": {
+        "algorithm": "sha256",
+        "pinned_checksum": "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198",
+        "tier": 2
+      }
+    },
+    {
+      "binaries": [
+        "shellcheck"
+      ],
+      "dependencies": [
+        {
+          "tool": "ca_certificates"
+        }
+      ],
+      "method_kind": "binary-tarball",
+      "name": "shellcheck-arm64",
+      "platform": {
+        "arch": [
+          "arm64"
+        ],
+        "os": [
+          "debian",
+          "ubuntu",
+          "rhel",
+          "alpine"
+        ]
+      },
+      "prefix": "/usr/local",
+      "source_url_template": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.aarch64.tar.xz",
+      "strip_components": 1,
+      "verification": {
+        "algorithm": "sha256",
+        "pinned_checksum": "12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588",
+        "tier": 2
+      }
+    }
+  ],
+  "metadata": {
+    "added_at": "2026-12-22T19:46:33Z",
+    "schema_version": 1,
+    "updated_at": "2026-12-22T19:46:33Z"
+  },
+  "released": "2025-08-04",
+  "schemaVersion": 1,
+  "tested": [],
+  "tool": "shellcheck",
+  "version": "0.11.0"
+}

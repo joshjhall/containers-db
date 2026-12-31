@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node 20
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "20"
 
@@ -39,7 +39,7 @@ jobs:
         run: npm ci --ignore-scripts
 
       - name: Set up Rust toolchain
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: stable
           components: clippy, rustfmt
@@ -168,7 +168,7 @@ jobs:
 
       - name: Test scanner sha256 gate reject paths
         # scan.yml's deliver job runs this gate before the scanner gets
-        # SCANNER_TOKEN; real runs only ever take the matching path (#436).
+        # its token; real runs only ever take the matching path (#436).
         run: tests/verify-scanner.test.sh
 
       - name: Lint tested[] dedupe script
@@ -316,15 +316,41 @@ jobs:
           tests/baseline/validate-platform.sh
           tests/baseline/validate-platform-mutations.test.sh
           tests/baseline/pin-lockstep.test.sh
+          tests/baseline/go-slice.test.sh
+          tests/baseline/ruby-slice.test.sh
+          tests/baseline/rust-slice.test.sh
+          tests/baseline/swift-slice.test.sh
+          tests/baseline/typescript-slice.test.sh
+          tests/baseline/whole-tree-recipes.test.sh
+          tests/baseline/lib/slice-parsers.sh
+          tests/baseline/lib/slice-gate.sh
 
       - name: Slice contract conformance
         run: bash tests/baseline/validate-slices.sh
+
+      - name: Go slice (pins, hook guards, CI jobs agree)
+        run: tests/baseline/go-slice.test.sh
+
+      - name: Ruby slice (pins, hook guards, CI jobs agree)
+        run: tests/baseline/ruby-slice.test.sh
+
+      - name: Rust slice (pins, hook guards, CI jobs agree)
+        run: tests/baseline/rust-slice.test.sh
+
+      - name: Swift slice (pins, configs, hooks, CI jobs, recipes agree)
+        run: tests/baseline/swift-slice.test.sh
+
+      - name: TypeScript slice (pins, hooks, CI jobs, recipes agree)
+        run: tests/baseline/typescript-slice.test.sh
 
       - name: Template gate (manifest, fence parity, rendered-repo hooks)
         run: bash tests/baseline/validate-templates.sh
 
       - name: Hook-just gate (lefthook → just → tool)
         run: tests/baseline/hook-just-gate.test.sh
+
+      - name: Whole-tree recipes (deleted and non-ASCII names, #697)
+        run: tests/baseline/whole-tree-recipes.test.sh
 
       - name: Render parity against goldens
         run: tests/baseline/render-parity.test.sh
@@ -358,7 +384,7 @@ jobs:
 
       # Bootstrap toolchain, only to let cargo read the manifest below.
       - name: Set up Rust (stable, for cargo metadata)
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: stable
 
@@ -376,7 +402,7 @@ jobs:
           echo "version=$versions" >> "$GITHUB_OUTPUT"
 
       - name: Set up Rust ${{ steps.msrv.outputs.version }}
-        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ steps.msrv.outputs.version }}
 

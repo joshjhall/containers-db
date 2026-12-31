@@ -21,9 +21,7 @@ use serde::Deserialize;
 
 use crate::activity::ActivitySignals;
 use crate::adapter::{Adapter, AdapterResult, ToolIndex, UpstreamVersion};
-use crate::adapters::{
-    DEFAULT_REQUEST_TIMEOUT, TlsRoots, http_client, request_error, status_error,
-};
+use crate::adapters::{DEFAULT_REQUEST_TIMEOUT, TlsRoots, github_get, http_client};
 
 const DEFAULT_API_BASE: &str = "https://api.github.com";
 
@@ -128,30 +126,30 @@ pub fn is_strict_semver(tag: &str) -> bool {
 }
 
 #[derive(Debug, Deserialize)]
-struct GhRelease {
-    tag_name: String,
+pub(super) struct GhRelease {
+    pub(super) tag_name: String,
     #[serde(default)]
-    published_at: Option<DateTime<Utc>>,
+    pub(super) published_at: Option<DateTime<Utc>>,
     #[serde(default)]
-    draft: bool,
+    pub(super) draft: bool,
     #[serde(default)]
-    prerelease: bool,
+    pub(super) prerelease: bool,
 }
 
 #[derive(Debug, Deserialize)]
-struct GhRepo {
+pub(super) struct GhRepo {
     #[serde(default)]
-    archived: bool,
+    pub(super) archived: bool,
     #[serde(default)]
-    disabled: bool,
+    pub(super) disabled: bool,
     #[serde(default)]
-    pushed_at: Option<DateTime<Utc>>,
+    pub(super) pushed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Deserialize)]
-struct GhAdvisory {
+pub(super) struct GhAdvisory {
     #[serde(default)]
-    state: String,
+    pub(super) state: String,
 }
 
 #[async_trait]
@@ -245,30 +243,11 @@ impl RustAdapter {
         path: &str,
         token: Option<&str>,
     ) -> anyhow::Result<T> {
-        let url = format!("{}{}", self.api_base, path);
-        let mut req = self
-            .client
-            .get(&url)
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28");
-        if let Some(t) = token {
-            req = req.bearer_auth(t);
-        }
-        let response = req
-            .send()
-            .await
-            .map_err(|e| request_error(&url, "failed", e))?;
-        if !response.status().is_success() {
-            return Err(status_error(&url, response).await);
-        }
-        response
-            .json()
-            .await
-            .map_err(|e| request_error(&url, "JSON decode failed", e))
+        github_get(&self.client, &format!("{}{path}", self.api_base), token).await
     }
 }
 
-fn strip_v(tag: &str) -> &str {
+pub(super) fn strip_v(tag: &str) -> &str {
     tag.strip_prefix('v').unwrap_or(tag)
 }
 

@@ -8,11 +8,13 @@ use chrono::{DateTime, Utc};
 use crate::Scanned;
 use crate::activity::compute_tier;
 use crate::adapter::{Adapter, ToolIndex, UpstreamVersion};
+use crate::generate::release_key;
+use crate::pin;
 use crate::stage::{self, Activity, Kind, Plan};
 
 /// `scanner backfill`: add releases older than the catalog's oldest entry.
 ///
-/// Mirrors [`crate::scan_one`]: builds the [`Plan`] the caller's mode then
+/// Mirrors [`crate::scan::scan_one`]: builds the [`Plan`] the caller's mode then
 /// writes, validates, and delivers. The selection is [`select_backfill`]
 /// (explicit floor, below the oldest entry) and the template is the
 /// *oldest* entry, whose support matrix and install methods are the
@@ -32,7 +34,7 @@ pub(crate) async fn backfill_one(
     let (score, cadence_days) = compute_tier(&result.signals, result.source_archived, now);
 
     let mut existing = index.available_versions();
-    existing.sort_by_cached_key(|v| version_key(v));
+    existing.sort_by_cached_key(|v| release_key(v));
     let template_version = existing.first().cloned().ok_or_else(|| {
         anyhow::anyhow!("tool `{tool_id}` has no existing versions to template from")
     })?;
@@ -46,6 +48,11 @@ pub(crate) async fn backfill_one(
     let kind = Kind::Backfill {
         from: from.to_string(),
     };
+    let vetted = pin::vet(repo_root, &index, &kind, adapter.as_ref(), picked).await?;
+    // Run by hand, so a refused version is an error to act on, not a gap to
+    // file and move past.
+    anyhow::ensure!(vetted.rejected.is_empty(), "{}", vetted.rejection_text());
+    let (picked, pins) = (vetted.releases, vetted.pins);
     // A backfill adds only versions older than the catalog's oldest, so it
     // never moves the default.
     let activity = Activity {
@@ -54,12 +61,13 @@ pub(crate) async fn backfill_one(
         signals: result.signals,
         default_version: None,
     };
-    let files = stage::render_files(repo_root, tool_id, &kind, &picked, &activity, now)?;
+    let files = stage::render_files(repo_root, tool_id, &kind, &picked, &pins, &activity, now)?;
     Ok(Scanned::Plan(Box::new(Plan {
         tool_id: tool_id.to_string(),
         kind,
         new_versions: picked.iter().map(|v| v.version.clone()).collect(),
         releases: picked,
+        pins,
         now,
         activity,
         files,
@@ -67,36 +75,32 @@ pub(crate) async fn backfill_one(
 }
 
 /// Upstream stable releases `v` with `lo <= v < oldest`, ascending; `lo` is the
-/// [`parse_floor`]-validated `--from` key.
+/// [`parse_floor`]-validated `--from` key. The floor has no pre-release part,
+/// so it admits that version's pre-releases too.
 ///
 /// Bounded above by the oldest cataloged version, so a backfill never
 /// touches the range the forward scan owns; versions already present are
 /// excluded by that bound.
 fn select_backfill(upstream: &[UpstreamVersion], lo: &[u64], oldest: &str) -> Vec<UpstreamVersion> {
-    let hi = version_key(oldest);
+    let hi = release_key(oldest);
     let mut out: Vec<UpstreamVersion> = upstream
         .iter()
         .filter(|v| v.channel == "stable")
         .filter(|v| {
-            let k = version_key(&v.version);
-            k.as_slice() >= lo && k < hi
+            let k = release_key(&v.version);
+            k.core.as_slice() >= lo && k < hi
         })
         .cloned()
         .collect();
-    out.sort_by_cached_key(|v| version_key(&v.version));
+    out.sort_by_cached_key(|v| release_key(&v.version));
     out.dedup_by(|a, b| a.version == b.version);
     out
-}
-
-/// Sort key for a dotted numeric version: `1.9.0` < `1.10.0`.
-fn version_key(v: &str) -> Vec<u64> {
-    v.split('.').map(|p| p.parse().unwrap_or(0)).collect()
 }
 
 /// Parse a user-supplied `--from` floor; every dot segment must be ASCII digits
 /// that fit a `u64`.
 ///
-/// Unlike [`version_key`], nothing defaults to `0`: `v1.82.0` would otherwise
+/// Unlike [`crate::generate::version_key`], nothing defaults to `0`: `v1.82.0` would otherwise
 /// key as `[0, 82, 0]` and select every release below the oldest entry. The
 /// digit check comes first because `u64::from_str` alone accepts a leading `+`.
 fn parse_floor(from: &str) -> anyhow::Result<Vec<u64>> {
@@ -520,5 +524,108 @@ mod tests {
     #[test]
     fn parse_floor_accepts_a_dotted_numeric_version() {
         assert_eq!(parse_floor("1.82.0").unwrap(), vec![1, 82, 0]);
+    }
+
+    /// Pins every method, or refuses every version.
+    struct PinningAdapter {
+        refuse: bool,
+    }
+
+    #[async_trait]
+    impl Adapter for PinningAdapter {
+        async fn fetch(&self, index: &ToolIndex) -> anyhow::Result<AdapterResult> {
+            let upstream = vec![up("1.82.0", 2024, 10, 17, "stable")];
+            StubAdapter(upstream).fetch(index).await
+        }
+        async fn pin(
+            &self,
+            _: &ToolIndex,
+            version: &str,
+            methods: &[pin::Tier2Method],
+        ) -> anyhow::Result<pin::MethodPins> {
+            if self.refuse {
+                return Err(pin::Refused(format!("demo {version}: hash mismatch")).into());
+            }
+            let pin = |m: &pin::Tier2Method| (m.name.clone(), "a".repeat(64));
+            Ok(methods.iter().map(pin).collect())
+        }
+    }
+
+    const TIER2_TEMPLATE: &str = r#"{
+        "schemaVersion": 1, "version": "1.93.0",
+        "install_methods": [
+            { "name": "x", "platform": { "arch": ["amd64"] },
+              "source_url_template": "https://x/1.93.0",
+              "verification": { "tier": 2, "algorithm": "sha256", "pinned_checksum": "00" } }
+        ]
+    }"#;
+
+    async fn backfill_tier2(adapter: impl Adapter + 'static) -> anyhow::Result<Scanned> {
+        let tmp = fixture(&["1.93.0"], &[("1.93.0", TIER2_TEMPLATE)]);
+        let now = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+        backfill_one(tmp.path(), "demo", "1.82.0", Arc::new(adapter), now).await
+    }
+
+    #[tokio::test]
+    async fn a_backfill_pins_tier2_artifacts() {
+        let scanned = backfill_tier2(PinningAdapter { refuse: false }).await;
+        let Scanned::Plan(plan) = scanned.unwrap() else {
+            panic!("expected a plan");
+        };
+        assert_eq!(plan.pins["1.82.0"]["x"], "a".repeat(64));
+        let file: serde_json::Value = serde_json::from_str(&plan.files[0].contents).unwrap();
+        let method = &file["install_methods"][0];
+        assert_eq!(method["source_url_template"], "https://x/1.82.0");
+        assert_eq!(method["verification"]["pinned_checksum"], "a".repeat(64));
+    }
+
+    #[tokio::test]
+    async fn a_backfill_fails_outright_on_a_refused_version() {
+        let err = backfill_tier2(PinningAdapter { refuse: true })
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "refused 1 version(s):\ndemo 1.82.0: hash mismatch"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_adapter_that_cannot_vet_fails_on_a_tier2_tool() {
+        let upstream = vec![up("1.82.0", 2024, 10, 17, "stable")];
+        let err = backfill_tier2(StubAdapter(upstream)).await.unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "tool `demo` has Tier 2 install methods but its adapter cannot vet checksums for 1.82.0"
+        );
+    }
+
+    #[test]
+    fn select_backfill_puts_a_release_above_its_prereleases() {
+        let stable = |v: &str| up(v, 2025, 1, 1, "stable");
+        let upstream = ["0.1.0", "0.1.0-beta.1", "0.1.0-alpha.30", "0.1.0-alpha.9"].map(stable);
+        let floor = parse_floor("0.1.0").unwrap();
+        let picked = select_backfill(&upstream, &floor, "0.1.0-alpha.31");
+        let ids: Vec<&str> = picked.iter().map(|v| v.version.as_str()).collect();
+        assert_eq!(ids, ["0.1.0-alpha.9", "0.1.0-alpha.30"]);
+    }
+
+    /// The template is the oldest entry, and `0.1.0-alpha.31` is older than
+    /// `0.1.0` even though it has more numeric segments.
+    #[tokio::test]
+    async fn a_backfill_templates_from_the_oldest_prerelease() {
+        let template = |v: &str| format!(r#"{{"version": "{v}", "notes": "from {v}"}}"#);
+        let (alpha, stable) = (template("0.1.0-alpha.31"), template("0.1.0"));
+        let templates = [("0.1.0", &*stable), ("0.1.0-alpha.31", &*alpha)];
+        let tmp = fixture(&["0.1.0", "0.1.0-alpha.31"], &templates);
+        let upstream = ["0.1.0-alpha.30", "0.1.0-alpha.32", "0.1.0-beta.1"]
+            .map(|v| up(v, 2025, 1, 1, "stable"))
+            .to_vec();
+        let Scanned::Plan(plan) = run(tmp.path(), "0.1.0", upstream).await.unwrap() else {
+            panic!("expected a plan");
+        };
+        assert_eq!(plan.new_versions, ["0.1.0-alpha.30"]);
+        let file: serde_json::Value = serde_json::from_str(&plan.files[0].contents).unwrap();
+        assert_eq!(file["notes"], "from 0.1.0-alpha.31");
     }
 }

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "zlib_dev",
+  "display_name": "zlib development files",
+  "kind": "system_package",
+  "homepage": "https://zlib.net",
+  "source_repo": "https://github.com/madler/zlib",
+  "license": "Zlib",
+  "activity": {
+    "score": "active",
+    "scan_cadence_days": 30,
+    "scanned_at": "2026-12-22T00:00:00Z"
+  },
+  "validation_tiers": {
+    "tier1": {
+      "available": true,
+      "notes": "Distro archives are signed. Trust is rooted in apt's configuration."
+    }
+  },
+  "system_package": {
+    "platforms": {
+      "debian": {
+        "name": "zlib1g-dev"
+      },
+      "ubuntu": {
+        "name": "zlib1g-dev"
+      }
+    }
+  }
+}

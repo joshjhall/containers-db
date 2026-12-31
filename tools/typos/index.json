@@ -1,16 +1,32 @@
 {
-  "schemaVersion": 1,
-  "id": "typos",
-  "display_name": "typos",
-  "kind": "cli",
-  "homepage": "https://github.com/crate-ci/typos",
-  "source_repo": "https://github.com/crate-ci/typos",
-  "license": "MIT OR Apache-2.0",
   "activity": {
+    "scan_cadence_days": 1,
+    "scanned_at": "2026-12-22T19:46:33Z",
     "score": "very-active",
-    "scan_cadence_days": 30,
-    "scanned_at": "2026-11-17T00:00:00Z"
+    "signals": {
+      "last_commit_at": "2026-12-17T02:01:49Z",
+      "last_release_at": "2026-12-01T03:36:28Z",
+      "open_advisories": 0,
+      "releases_last_90d": 7
+    }
   },
+  "available": [
+    {
+      "version": "1.51.1"
+    },
+    {
+      "version": "1.52.0"
+    },
+    {
+      "version": "1.52.1"
+    },
+    {
+      "version": "1.52.2"
+    },
+    {
+      "version": "1.53.0"
+    }
+  ],
   "channels": {
     "stable": {
       "default": true,
@@ -18,11 +34,13 @@
     }
   },
   "default_version": "1.51.1",
-  "available": [
-    {
-      "version": "1.51.1"
-    }
-  ],
+  "display_name": "typos",
+  "homepage": "https://github.com/crate-ci/typos",
+  "id": "typos",
+  "kind": "cli",
+  "license": "MIT OR Apache-2.0",
+  "schemaVersion": 1,
+  "source_repo": "https://github.com/crate-ci/typos",
   "validation_tiers": {
     "tier2": {
       "available": true,

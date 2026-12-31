@@ -43,7 +43,7 @@ Point `SSL_CERT_FILE` or `SSL_CERT_DIR` at a PEM bundle to use other
 roots instead. With no roots at all, `due`, `tool`, and `backfill`
 exit with `building the HTTP client failed (most often no TLS roots in
 the OS trust store …)`, followed by the underlying cause. `deliver`
-makes no requests and does not need them.
+needs them too, for the GitHub API and for re-hashing Tier 2 artifacts.
 reqwest 0.13 has no bundled-roots option (0.12's `webpki-roots`), so the
 host's store is the only source.
 
@@ -155,6 +155,8 @@ impl Adapter for MyAdapter {
   the current default. A plan could still move it *forward* to any listed
   version; delivery has no upstream feed to check that against, so it is
   accepted risk, visible as a one-line `index.json` change in the PR.
+  Not so for the GitHub-releases tools: their adapter never sets a default,
+  so delivery refuses any plan of theirs that does.
 
 ### 2. Register it
 
@@ -180,6 +182,18 @@ Registered adapters:
 | `go`   | [`adapters/go.rs`](../scanner/src/adapters/go.rs)     | go.dev download feed (versions, `stable`) + release-history page (dates)       |
 | `node` | [`adapters/node.rs`](../scanner/src/adapters/node.rs) | nodejs.org `dist/index.json` (versions, dates, artifacts, LTS)                 |
 | `rust` | [`adapters/rust.rs`](../scanner/src/adapters/rust.rs) | GitHub REST: repo, releases, security advisories                               |
+
+Thirteen baseline tools share
+[`adapters/github_releases.rs`](../scanner/src/adapters/github_releases.rs),
+described in [Tier 2 checksums](#tier-2-checksums): `actionlint`, `bats`,
+`conform`, `dprint`, `gitleaks`, `just`, `lefthook`, `rumdl`, `shellcheck`,
+`shfmt`, `taplo`, `typos` and `uv`. To add another tool that ships GitHub
+releases, add a row to its `TOOLS` table.
+
+An adapter chooses what "new" means through `Adapter::newest_by`. The
+GitHub-releases tools use `Version`: anything above every cataloged version
+in semver order. Their entries carry no `released` date, and several release
+more than once a day. Everything else uses `ReleaseDate`:
 
 The scanner treats the newest cataloged `released` as a strict
 high-water mark, so an adapter must never guess a missing release
@@ -226,16 +240,67 @@ the new one, newest on ties
 ([`generate::template_for`](../scanner/src/generate.rs)): a node 22.x
 backport clones the newest 22.x file, go 1.26.x clones the newest 1.26.x,
 and a release opening a new line clones the newest file overall. Lines
-that ship in parallel can therefore differ in shape (node 26's arm64
+that ship in parallel can therefore differ in shape (node 26's
 `libatomic` dependency is absent from 22.x) without a backport inheriting
 the newest line's. A backfill clones the oldest file instead. If your tool
-needs anything else (Tier 2 pinned checksums, a
-new `support_matrix` row, etc.), submit it as a manual PR; the scanner
+needs anything else (a new `support_matrix` row, etc.), submit it as a manual PR; the scanner
 will then carry that change forward to subsequent versions. For a tool
 whose matrix spans glibc and musl, see
 [binary-tarball-glibc-musl.md](binary-tarball-glibc-musl.md), which also
 covers pinning the shape with a test. When upstream ships no musl binary,
 see [source-build-musl.md](source-build-musl.md).
+
+## Tier 2 checksums
+
+A Tier 2 install method pins its artifact's sha256 in the version file, so a
+new version needs a new hash. The template's hash is never carried forward:
+rendering fails if any Tier 2 method lacks a vetted one.
+
+For each new version the scanner moves the version inside each Tier 2
+`source_url_template`, downloads that artifact, and hashes it. The bytes are
+never stored or run. Every statement upstream makes about the artifact must
+match that hash:
+
+- the publisher's checksum files (`<asset>.sha256`, `SHA256SUMS`,
+  `*_checksums.txt` and similar)
+- the asset `digest` GitHub computes at upload
+
+Each tool also has one statement it **must** have. If that one is missing,
+the version is refused:
+
+| Required evidence     | Tools                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| Publisher checksum    | `actionlint`, `conform`, `dprint`, `gitleaks`, `just`, `lefthook`, `rumdl`, `uv`         |
+| GitHub asset digest   | `shellcheck`, `shfmt`, `taplo`, `typos` (these publish no checksum)                      |
+| None, hash only       | `bats` (GitHub's generated source archive has neither a checksum nor a digest)           |
+
+Requiring the GitHub digest was an operator decision on #646: a missing
+digest is treated exactly like a missing publisher checksum. A `bats` pin is
+trust on first use, so its scan PR body says **the pinned sha256 had no
+independent check** and asks the reviewer to verify it. `deliver` adds that
+note from its own policy table, so a tampered plan cannot remove it.
+
+A version is also refused when the release lacks the asset, a manifest omits
+it, the arch is unknown, the algorithm is not sha256, or the URL is outside
+the tool's `source_repo`. A mismatch names the tool, version, arch, and both
+hashes.
+
+**A refused version does not block the others.** They ship in the scan PR,
+and the refusals go to the tool's failure issue and fail the run. A refused
+version is retried on each scan until a newer one is cataloged. After that
+it is below the high-water mark and needs a manual PR. A `scanner backfill`
+run fails outright on any refusal.
+
+**An outage is not a refusal.** A timeout or HTTP error while vetting fails
+the whole tool, so the version is retried rather than skipped for good. Two
+failures that retrying can't fix refuse the version instead: a 404 for the
+release's tag (for bats, its source archive), which means upstream tagged it
+differently from the tool's URLs, and a file over the download size limit
+(512 MiB for an artifact, 1 MiB for a checksum file).
+
+Only `conform` catalogs pre-releases, since every conform release is an
+alpha. The adapter never moves `default_version`; that stays a reviewed
+change (see [baseline tool pins](baseline/tool-pins.md)).
 
 ## Duplicate-PR guard
 
@@ -293,7 +358,7 @@ API outage), no human action is needed.
   cadence check), `dry_run` (print plan, don't write or open PRs), and
   `backfill_from` (with `tool`, run `scanner backfill`).
 - Three jobs, `build`, `stage`, and `deliver`; see
-  [Where the secret is](#where-the-secret-is-two-phase-scan).
+  [Where the key is](#where-the-key-is-two-phase-scan).
 - `concurrency.group = catalog-scanner` serializes runs so a slow scan
   doesn't race the next hourly trigger.
 
@@ -303,13 +368,17 @@ token in `GH_TOKEN` or `GITHUB_TOKEN` (checked in that order). The
 repository comes from `GITHUB_REPOSITORY`, else the `origin` remote; the
 endpoints from `GITHUB_API_URL`/`GITHUB_GRAPHQL_URL`, else github.com.
 
-### `SCANNER_TOKEN` secret
+### The scanner's token
 
 GitHub does not trigger workflows from pushes or PRs made with the
 default `GITHUB_TOKEN`, so scan PRs opened that way sat in
-`action_required` with no `validate.yml` run (#401). The workflow
-therefore requires a `SCANNER_TOKEN` repo secret: a fine-grained PAT or
-GitHub App token scoped to this repository only, with:
+`action_required` with no `validate.yml` run (#401). The `deliver` job
+therefore acts as the GitHub App "Josh J. Hall - CI": it mints a one-hour
+token from the App's key in the `CI_APP_PRIVATE_KEY` repo secret
+(`actions/create-github-app-token`), for this repository only, revoked when
+the job ends. Its PRs and issues are by `josh-j-hall-ci[bot]`. The key is
+written from 1Password and replaced every 90 days; nobody sets it here. The
+token has:
 
 | Permission      | Access | Why                                         |
 | --------------- | ------ | ------------------------------------------- |
@@ -317,10 +386,10 @@ GitHub App token scoped to this repository only, with:
 | `pull-requests` | write  | open and update scan PRs                    |
 | `issues`        | write  | file/comment on `scanner-failure` issues    |
 
-#### Where the secret is (two-phase scan)
+#### Where the key is (two-phase scan)
 
 The workflow runs in three jobs so that no third-party code runs where
-the secret is (#416):
+the key is (#416):
 
 1. **`build` (no secret).** Compiles the scanner with
    `cargo build --release --locked`, uploads the binary, and publishes its
@@ -336,7 +405,7 @@ the secret is (#416):
    block in the plan, and restores the tree. A tool that fails is
    recorded in the plan's `failures` instead of filing an issue — this
    job has no token to file one with. The plan is uploaded as an artifact.
-3. **`deliver` (`SCANNER_TOKEN`).** Checks out the same commit, downloads
+3. **`deliver` (the App's key).** Checks out the same commit, downloads
    the `scanner` and `plan` artifacts by name into separate directories,
    checks the binary against `build`'s `scanner_sha256` (the job fails before
    `chmod` on a mismatch or a missing hash), and runs
@@ -390,8 +459,18 @@ treats the plan as untrusted:
   (version, date, channel), activity, and timestamp, through the same
   generator code `stage` used — and refuses the plan unless the staged
   files match exactly. A plan can choose *which* releases to add; install
-  URLs, checksums, and every other field come from the checkout. Since the
+  URLs and every other field except Tier 2 checksums come from the checkout. Since the
   bytes are identical, `stage`'s ajv verdict covers what `deliver` writes.
+- **Versions follow the scan's own rules.** For a GitHub-releases tool,
+  `deliver` refuses a version form the tool doesn't catalog, or one not above
+  every cataloged version (below, for a backfill). It refuses pinned checksums
+  for any other tool, since no other adapter vets them.
+- **Tier 2 checksums are proven, not trusted.** They are the one file input
+  the checkout can't supply. `deliver` downloads each pinned artifact again,
+  from the URL its own checkout renders, and refuses the plan if the hash
+  differs. These requests carry no token, and the bytes are only hashed. The
+  publisher and digest comparison runs in `stage` alone, so a compromised
+  `stage` could skip it, but could still pin only what upstream really serves.
 - A plan carries no free text. The branch (`scan/<id>/<date>` or
   `backfill/<id>/<from>`), PR title, and PR body are rendered by
   `deliver` from the plan's typed fields (versions, score, cadence,
@@ -424,16 +503,16 @@ children. That is defense in depth for local runs, not a boundary: a
 child process running as the same user can read its parent's
 environment from `/proc`. The job split is the boundary.
 
-`deliver` starts with a step that fails the run with an `::error::`
-naming the secret if it is unset. Without it, the run would only fail at
-the first GitHub API call. Failures recorded while staging are filed
-as tracking issues by `deliver`, and they fail that job, so a broken
-adapter still turns the run red.
+`deliver` mints its token in its last step before the scanner runs. With
+a missing or bad key that step fails, before anything is written.
+Failures recorded while staging are filed as tracking issues by
+`deliver`, and they fail that job, so a broken adapter still turns the
+run red.
 
-**Dry runs don't need the secret.** A `workflow_dispatch` with
+**Dry runs don't need the key.** A `workflow_dispatch` with
 `dry_run: true` runs `stage` with `--dry-run`, which prints the plan and
 writes nothing, and skips `deliver` entirely. Scheduled runs have no
-inputs, so they always run `deliver` and its guard.
+inputs, so they always run `deliver`.
 
 Locally, without `--stage`, `scanner due|tool|backfill` still does
 everything in one process (ajv only if installed), as in

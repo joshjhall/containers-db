@@ -17,10 +17,13 @@
 //!   5. `version` (pin) and `version_constraint` (range) are mutually
 //!      exclusive on the same `Dependency` edge. ajv catches this via
 //!      `oneOf`; we restate it for a clearer message.
-//!   6. Every `requires[]` edge that targets the same tool must
-//!      collectively intersect to a non-empty constraint. If two
-//!      consumers ask for disjoint ranges, the catalog has no
-//!      satisfiable starting state.
+//!   6. The `requires[]` edges on a target must be satisfiable together:
+//!      all edges in one file, plus some choice of one version per
+//!      consuming tool. Versions of one tool are alternatives, so two of
+//!      them may ask for disjoint ranges; two tools may not, unless
+//!      another version of either resolves it. `platforms` is ignored:
+//!      an edge narrowed to one platform counts on all of them, as it
+//!      does for the version picker.
 //!   7. Every `verification.gpg_keyring` names a regular file that
 //!      canonicalizes to somewhere under `keyrings/`. The schema pattern
 //!      only checks the path's shape; this catches a typo (a missing
@@ -29,15 +32,21 @@
 //!      stubs); everything else resolves against the repo root. An
 //!      absolute path is rejected outright, since `Path::join` would
 //!      discard that root.
+//!   8. A tool index's `language_target.tool` names a `kind: language`
+//!      entry, and every version of the tool has a hard `requires[]` edge
+//!      on it. The resolver treats a missing edge as "works with any
+//!      version", so an omission would silently pick an incompatible tool.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use containers_common::version::{Constraint, Version, VersionStyle};
+use containers_common::version::{Constraint, Version};
 use serde::Deserialize;
 use walkdir::WalkDir;
 
 use crate::catalog::Catalog;
+
+mod intersection;
+mod language_target;
 
 /// One rule violation, ready for `Display`.
 #[derive(Debug)]
@@ -76,13 +85,12 @@ pub fn check_all(
         None => discover_version_files(repo_root)?,
     };
 
-    // Aggregator for rule 6 — populated by both full-catalog and
-    // --only walks. In --only mode the aggregation only sees the
-    // current file's requires[] edges, so the intersection check is
-    // self-conflict only (e.g. one file with two disjoint requires
-    // edges on the same tool). Cross-file conflicts are still caught
-    // by the full-catalog pass that CI runs first.
-    let mut requires_index: BTreeMap<String, Vec<RequiresEdge>> = BTreeMap::new();
+    // Input to rules 6 and 8 — populated by both full-catalog and
+    // --only walks. In --only mode it holds just the current file, so
+    // rule 6 is self-conflict only (e.g. one file with two disjoint
+    // requires edges on the same tool). Cross-file conflicts are still
+    // caught by the full-catalog pass that CI runs first.
+    let mut version_docs: Vec<VersionRequires> = Vec::new();
 
     for file in &files {
         let bytes = match std::fs::read(file) {
@@ -126,17 +134,6 @@ pub fn check_all(
         {
             let pointer = format!("/requires/{idx}");
             check_dep(dep, &pointer, &label, catalog, &mut diagnostics);
-            // Stash for rule 6.
-            if let Some(c) = &dep.version_constraint {
-                requires_index
-                    .entry(dep.tool.clone())
-                    .or_default()
-                    .push(RequiresEdge {
-                        constraint_str: c.clone(),
-                        origin: label.clone(),
-                        pointer: pointer.clone(),
-                    });
-            }
         }
 
         for (mi, method) in doc
@@ -159,9 +156,18 @@ pub fn check_all(
                 check_gpg_keyring(keyring, repo_root, file, &pointer, &label, &mut diagnostics);
             }
         }
+
+        version_docs.push(VersionRequires {
+            // A doc outside `versions/` is its own consumer, never an
+            // alternative.
+            tool: tool_dir(file).unwrap_or_else(|| label.clone()),
+            origin: label,
+            requires: doc.requires.unwrap_or_default(),
+        });
     }
 
-    check_requires_intersection(catalog, &requires_index, &mut diagnostics);
+    intersection::check(catalog, &version_docs, &mut diagnostics);
+    language_target::check(repo_root, catalog, &version_docs, only, &mut diagnostics);
 
     Ok(diagnostics)
 }
@@ -201,7 +207,17 @@ fn discover_version_files(repo_root: &Path) -> Result<Vec<PathBuf>, RulesError> 
             }
         }
     }
+    // Directory order varies by filesystem; diagnostics should not.
+    out.sort();
     Ok(out)
+}
+
+/// The `<id>` of `<id>/versions/<v>.json`. The path decides, as it does for
+/// consumers, so a file whose `tool` field is wrong cannot dodge a rule.
+fn tool_dir(file: &Path) -> Option<String> {
+    let versions = file.parent().filter(|dir| dir.ends_with("versions"))?;
+    let id = versions.parent()?.file_name()?;
+    Some(id.to_string_lossy().into_owned())
 }
 
 fn relative_path(repo_root: &Path, path: &Path) -> String {
@@ -241,13 +257,16 @@ struct RawDependency {
     #[serde(default)]
     version_constraint: Option<String>,
     #[serde(default)]
+    required: Option<bool>,
+    #[serde(default)]
     platforms: Option<Vec<String>>,
 }
 
-struct RequiresEdge {
-    constraint_str: String,
+/// The `requires[]` of one version file, kept for the cross-file rules.
+struct VersionRequires {
+    tool: String,
     origin: String,
-    pointer: String,
+    requires: Vec<RawDependency>,
 }
 
 fn check_dep(
@@ -348,59 +367,6 @@ fn check_dep(
                 dep.tool, target.version_style,
             ),
         });
-    }
-}
-
-fn check_requires_intersection(
-    catalog: &Catalog,
-    requires_index: &BTreeMap<String, Vec<RequiresEdge>>,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    for (tool_id, edges) in requires_index {
-        if edges.len() < 2 {
-            continue;
-        }
-        // Use the target's style; if the target is unknown, rule 1
-        // already reported each edge individually.
-        let Some(target) = catalog.get(tool_id) else {
-            continue;
-        };
-        let style: VersionStyle = target.version_style;
-
-        // Parse each edge's constraint. If any failed to parse, rule 4
-        // already reported it; skip to avoid duplicate noise.
-        let mut parsed: Vec<(&RequiresEdge, Constraint)> = Vec::with_capacity(edges.len());
-        for edge in edges {
-            match Constraint::parse(&edge.constraint_str, style) {
-                Ok(c) => parsed.push((edge, c)),
-                Err(_) => return,
-            }
-        }
-
-        let mut accumulator = parsed[0].1.clone();
-        for (edge, c) in parsed.iter().skip(1) {
-            match accumulator.intersect(c) {
-                Ok(next) => accumulator = next,
-                Err(_) => {
-                    let edges_summary = parsed
-                        .iter()
-                        .map(|(e, _)| format!("{}:{} ({})", e.origin, e.pointer, e.constraint_str))
-                        .collect::<Vec<_>>()
-                        .join("; ");
-                    diagnostics.push(Diagnostic {
-                        origin: "[catalog-wide]".to_string(),
-                        pointer: String::new(),
-                        message: format!(
-                            "requires[] intersection on `{tool_id}` is unsatisfiable — {edges_summary}",
-                        ),
-                    });
-                    // Move on to the next tool id; one diagnostic per
-                    // tool is enough.
-                    let _ = edge;
-                    break;
-                }
-            }
-        }
     }
 }
 

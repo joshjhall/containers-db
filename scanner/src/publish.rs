@@ -185,7 +185,7 @@ pub fn changes_between(repo_root: &Path, from: &str, to: &str) -> Result<FileCha
 }
 
 /// [`Remote`] backed by the GitHub GraphQL API through [`GitHub`], using
-/// its token (`GH_TOKEN` = `SCANNER_TOKEN` in CI).
+/// its token (`GH_TOKEN`; in CI, the GitHub App's).
 pub struct ApiRemote<'a> {
     gh: &'a GitHub,
     repo_id: String,

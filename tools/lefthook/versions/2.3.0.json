@@ -1,0 +1,77 @@
+{
+  "channel": "stable",
+  "install_methods": [
+    {
+      "binaries": [
+        "lefthook"
+      ],
+      "dependencies": [
+        {
+          "tool": "ca_certificates"
+        }
+      ],
+      "method_kind": "binary-tarball",
+      "name": "lefthook-amd64",
+      "platform": {
+        "arch": [
+          "amd64"
+        ],
+        "os": [
+          "debian",
+          "ubuntu",
+          "rhel",
+          "alpine"
+        ]
+      },
+      "prefix": "/usr/local",
+      "source_url_template": "https://github.com/evilmartians/lefthook/releases/download/v2.3.0/lefthook_2.3.0_Linux_x86_64",
+      "strip_components": 0,
+      "verification": {
+        "algorithm": "sha256",
+        "pinned_checksum": "81e8ae1f8f6be27b079ad415992840fd866480e6e2784341e34bf352c30322d1",
+        "tier": 2
+      }
+    },
+    {
+      "binaries": [
+        "lefthook"
+      ],
+      "dependencies": [
+        {
+          "tool": "ca_certificates"
+        }
+      ],
+      "method_kind": "binary-tarball",
+      "name": "lefthook-arm64",
+      "platform": {
+        "arch": [
+          "arm64"
+        ],
+        "os": [
+          "debian",
+          "ubuntu",
+          "rhel",
+          "alpine"
+        ]
+      },
+      "prefix": "/usr/local",
+      "source_url_template": "https://github.com/evilmartians/lefthook/releases/download/v2.3.0/lefthook_2.3.0_Linux_aarch64",
+      "strip_components": 0,
+      "verification": {
+        "algorithm": "sha256",
+        "pinned_checksum": "20eefc4fee8271c988473dcb54c930dc4f717cef4759fa89f4f6fa16bf72c289",
+        "tier": 2
+      }
+    }
+  ],
+  "metadata": {
+    "added_at": "2026-12-22T19:46:33Z",
+    "schema_version": 1,
+    "updated_at": "2026-12-22T19:46:33Z"
+  },
+  "released": "2026-12-04",
+  "schemaVersion": 1,
+  "tested": [],
+  "tool": "lefthook",
+  "version": "2.3.0"
+}

@@ -38,6 +38,18 @@ usage() {
     exit 2
 }
 
+# has_line <list> <line> — is <line> one of <list>'s newline-separated lines?
+# Not printf piped into `grep -q`: grep exits on its first match, and if printf
+# is still writing it dies of SIGPIPE, which pipefail reads as a miss (#658).
+has_line() {
+    case "
+$1
+" in *"
+$2
+"*) return 0 ;; esac
+    return 1
+}
+
 slices="" ci="" ide="vscode,zed" out="" force=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -158,7 +170,7 @@ for t in $targets; do
     [ "$(mode_of "$t")" = link ] || continue
     text="$(link_text "$t")"
     case "$t" in */*) dest="$(dirname "$t")/$text" ;; *) dest="$text" ;; esac
-    printf '%s\n' "$targets" | grep -qxF "$dest" && [ "$(mode_of "$dest")" != link ] ||
+    has_line "$targets" "$dest" && [ "$(mode_of "$dest")" != link ] ||
         die "link $t -> $text: target is not a file rendered by this selection"
 done
 if [ "$force" -eq 0 ]; then
@@ -199,11 +211,11 @@ for t in $targets; do
 done
 while IFS="$(printf '\t')" read -r t source m; do
     [ "$m" != link ] || continue
-    printf '%s' "$written" | grep -qxF "$t" || continue
+    has_line "$written" "$t" || continue
     cat "$TEMPLATES/$source" >>"$out/$t"
 done <"$plan"
 for t in $targets; do
-    printf '%s' "$written" | grep -qxF "$t" || continue
+    has_line "$written" "$t" || continue
     if [ "$(mode_of "$t")" = link ]; then
         mkdir -p "$out/$(dirname "$t")"
         ln -s "$(link_text "$t")" "$out/$t"

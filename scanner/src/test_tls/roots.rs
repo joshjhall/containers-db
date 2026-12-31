@@ -48,13 +48,26 @@ fn assert_system_roots_clients_build() {
 
     adapters::http_client(DEFAULT_REQUEST_TIMEOUT, TlsRoots::System).unwrap();
 
+    // Artifact downloads refuse plain HTTP before connecting anywhere.
+    let downloads = adapters::download_client(TlsRoots::System).unwrap();
+    let err = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async { downloads.get("http://127.0.0.1:1/x").send().await })
+        .unwrap_err();
+    assert!(err.is_builder() && !err.is_connect(), "{err:?}");
+
     // `scanner due` silently skips any tool missing from this map, so an
     // accidentally dropped registration would only show up as a tool
     // that quietly stops getting new versions.
     let registry = adapters::register_all().unwrap();
     let mut ids: Vec<&str> = registry.keys().map(String::as_str).collect();
     ids.sort_unstable();
-    assert_eq!(ids, vec!["go", "node", "rust"]);
+    let mut expected = vec!["go", "node", "rust"];
+    expected.extend(adapters::github_releases::TOOLS.iter().map(|(id, _)| *id));
+    expected.sort_unstable();
+    assert_eq!(ids, expected);
 
     // Without this, `new()` could drop `DEFAULT_REQUEST_TIMEOUT` (the #467
     // hang) or the OS store with every other test green.
@@ -129,6 +142,9 @@ fn no_roots_client_build_fails_cleanly() {
     adapters::go::GoAdapter::with_base("http://x").unwrap();
     adapters::node::NodeAdapter::with_base("http://x").unwrap();
     adapters::rust::RustAdapter::with_api_base("http://x").unwrap();
+    let (_, policy) = adapters::github_releases::TOOLS[0];
+    let github = adapters::github_releases::GithubReleasesAdapter::new;
+    adapters::github_releases::GithubReleasesAdapter::with_base(policy, "http://x").unwrap();
 
     // `register_all` stops at the first adapter, so check each one's
     // constructor on its own.
@@ -136,6 +152,7 @@ fn no_roots_client_build_fails_cleanly() {
         ("go", adapters::go::GoAdapter::new().map(drop)),
         ("node", adapters::node::NodeAdapter::new().map(drop)),
         ("rust", adapters::rust::RustAdapter::new().map(drop)),
+        ("github_releases", github(policy).map(drop)),
     ] {
         let err = built.unwrap_err();
         assert!(format!("{err}").contains(hint), "{name}: {err:#}");
@@ -167,8 +184,8 @@ fn no_roots_client_build_fails_cleanly() {
         assert!(format!("{err}").contains(hint), "{argv:?}: {err:#}");
     }
 
-    // `deliver` makes no requests, so it gets past the registry and fails
-    // on the missing plan instead.
+    // `deliver` builds its clients only once it has a plan that needs them,
+    // so it fails on the missing plan instead.
     let dir = tempfile::tempdir().unwrap();
     let plan = dir.path().join("missing-plan.json");
     let deliver =

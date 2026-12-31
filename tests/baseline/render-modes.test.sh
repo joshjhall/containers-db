@@ -9,7 +9,8 @@
 #     absent create-only one) is refused even with --force (#627);
 #   - a `link` target is a real symlink with the manifest's link text;
 #   - the README stub's "Lint and tests" commands exist in the same render;
-#   - a malformed mode row is refused before anything is written.
+#   - a malformed mode row is refused before anything is written;
+#   - no row is dropped however long the target list is (#658).
 
 set -euo pipefail
 
@@ -256,6 +257,10 @@ test_bad_mode_rows_refused() {
     refused link-dotdot "link text must be relative without '..'" "X.md${t}core${t}always${t}../CLAUDE.md${t}link"
     refused link-absolute "link text must be relative without '..'" "X.md${t}core${t}always${t}/etc/passwd${t}link"
     refused link-unrendered "link X.md -> nope.md: target is not a file rendered" "X.md${t}core${t}always${t}nope.md${t}link"
+    # A link must name a whole target: part of one, or a glob, is not a match.
+    refused link-suffix "link X.md -> ustfile: target is not a file rendered" "X.md${t}core${t}always${t}ustfile${t}link"
+    refused link-prefix "link X.md -> justfil: target is not a file rendered" "X.md${t}core${t}always${t}justfil${t}link"
+    refused link-glob "link X.md -> justfil?: target is not a file rendered" "X.md${t}core${t}always${t}justfil?${t}link"
     refused link-to-link "link X.md -> AGENTS.md: target is not a file rendered" "X.md${t}core${t}always${t}AGENTS.md${t}link"
     # Link text is relative to the link's own directory: docs/X.md -> CLAUDE.md
     # names docs/CLAUDE.md, which this render does not write.
@@ -299,6 +304,58 @@ test_absent_link_under_symlinked_dir() {
     assert_equals "CLAUDE.md" "$(command ls -A "$dest")" "...and no link is created through it"
 }
 
+test_skipped_once_is_not_matched_by_a_longer_target() {
+    # The write pass appends a row only when its exact target was opened for
+    # writing. x.md exists, so it is skipped, though sub/x.md is written.
+    local t manifest out="$WORKDIR/o-partial"
+    t="$(command printf '\t')"
+    manifest="$(with_rows partial "x.md${t}core${t}always${t}core/docs/claude.md.tmpl${t}once" \
+        "sub/x.md${t}core${t}always${t}core/docs/claude.md.tmpl")"
+    command mkdir -p "$out"
+    command printf 'mine\n' >"$out/x.md"
+    RENDER_MANIFEST="$manifest" "$RENDER" --ci github --out "$out" >/dev/null
+    assert_equals "mine" "$(command cat "$out/x.md")" "An existing once target is not appended to"
+    assert_true "[ -s \"$out/sub/x.md\" ]" "...while the target whose name contains it is written"
+}
+
+test_large_target_list_drops_nothing() {
+    # #658: a `printf "$list" | grep -q` membership test under pipefail reads a
+    # match as a miss when grep exits before printf has finished writing. On the
+    # shipped manifest that needs load to show; a list bigger than the pipe and
+    # grep buffers together (about 220 KB here) makes it happen on every run.
+    local dir="$WORKDIR/m-large" t seg deep="" i plain linked rc_plain=0 rc_linked=0
+    if [ "$(command getconf PATH_MAX / 2>/dev/null || command echo 0)" -lt 4096 ]; then
+        skip_test "PATH_MAX is below 4096"
+        return 0
+    fi
+    t="$(command printf '\t')"
+    seg="$(command printf '%0200d' 0)"
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12; do deep="$deep$seg/"; done
+    command mkdir -p "$dir"
+    command printf 'content\n' >"$dir/src"
+    {
+        command printf '%s\n' "first.txt${t}core${t}always${t}src"
+        for ((i = 1; i <= 90; i++)); do command printf '%s\n' "${deep}f$i${t}core${t}always${t}src"; done
+    } >"$dir/plain.tsv"
+    # A wrong miss in the link check refuses the whole render, which would hide
+    # dropped rows in the write pass, so the link gets a render of its own.
+    { command cat "$dir/plain.tsv" && command printf '%s\n' "link.txt${t}core${t}always${t}first.txt${t}link"; } >"$dir/linked.tsv"
+
+    RENDER_MANIFEST="$dir/plain.tsv" "$RENDER" --out "$dir/o-plain" >"$dir/plain.list" 2>&1 &
+    plain=$!
+    RENDER_MANIFEST="$dir/linked.tsv" "$RENDER" --out "$dir/o-linked" >"$dir/linked.list" 2>&1 &
+    linked=$!
+    wait "$plain" || rc_plain=$?
+    wait "$linked" || rc_linked=$?
+
+    assert_equals "0" "$rc_plain" "A large render succeeds"
+    assert_equals "91" "$(command find "$dir/o-plain" -type f -size +0 | command wc -l | command tr -d ' ')" \
+        "...every target has content"
+    assert_true "command cut -f1 \"$dir/plain.tsv\" | command cmp -s - \"$dir/plain.list\"" "...and is reported as written"
+    assert_equals "0" "$rc_linked" "A link into a large render is not refused"
+    assert_equals "content" "$(command cat "$dir/o-linked/link.txt" 2>/dev/null)" "...and resolves to its target"
+}
+
 test_manifest_declares_docs_minimum() {
     # core.md § 5: README, CLAUDE.md, AGENTS.md as a link to it — all create-only.
     assert_equals "core always CLAUDE.md link" \
@@ -317,6 +374,8 @@ run_test test_readme_commands_exist "README stub commands exist in every render"
 run_test test_bad_mode_rows_refused "Malformed mode rows are refused by their own check, without writing"
 run_test test_link_in_subdirectory "A link's text is relative to its own directory"
 run_test test_absent_link_under_symlinked_dir "An absent link target under a symlinked dir is refused"
+run_test test_skipped_once_is_not_matched_by_a_longer_target "A skipped once target is not matched by a longer target name"
+run_test test_large_target_list_drops_nothing "A target list larger than a pipe buffer drops no row"
 run_test test_manifest_declares_docs_minimum "The manifest scaffolds the docs minimum"
 
 generate_report

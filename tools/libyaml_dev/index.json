@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "libyaml_dev",
+  "display_name": "LibYAML development files",
+  "kind": "system_package",
+  "homepage": "https://pyyaml.org/wiki/LibYAML",
+  "source_repo": "https://github.com/yaml/libyaml",
+  "license": "MIT",
+  "activity": {
+    "score": "maintained",
+    "scan_cadence_days": 30,
+    "scanned_at": "2026-12-22T00:00:00Z"
+  },
+  "validation_tiers": {
+    "tier1": {
+      "available": true,
+      "notes": "Distro archives are signed. Trust is rooted in apt's configuration."
+    }
+  },
+  "system_package": {
+    "platforms": {
+      "debian": {
+        "name": "libyaml-dev"
+      },
+      "ubuntu": {
+        "name": "libyaml-dev"
+      }
+    }
+  }
+}

@@ -9,7 +9,8 @@ consumers pin a containers-db commit SHA until catalog snapshots land.
 | -------------------------------- | ------------------------------------------------------------------ |
 | `core.md`                        | The language-neutral spec                                          |
 | `slice-contract.md`              | The headings every language slice must carry                       |
-| `languages/<lang>.md`            | One slice per language (`shell`, `python`)                         |
+| `test-tiers.md`                  | When each part of the test suite runs, and the test-selector contract |
+| `languages/<lang>.md`            | One slice per language (`shell`, `python`, `rust`, `typescript`, `go`, `ruby`, `swift`) |
 | `templates/`                     | `manifest.tsv`, `render.sh`, and the per-slice template files      |
 | `platform/`                      | API-only host settings (rulesets, merge settings, labels)          |
 | `SOURCE`                         | Provenance of the imported tree                                    |
@@ -44,7 +45,8 @@ platform path never collide: `repo_baseline::platform::FILES`,
 (the build-host path, for tests). One rev pins both trees, so the ruleset's
 required `merge-gate` check always matches the CI template it came with.
 `stibbons setup platform` reads the spec from here. The build refuses a symlink
-or other non-regular file in either tree.
+or other non-regular file in either tree, a file or directory name containing a
+control character, and a tree root that is itself a symlink.
 
 ## Provenance
 
@@ -62,8 +64,14 @@ ruff/uv `required-version`) are generated from the catalog by
 
 | Script                                 | Checks                                                      |
 | -------------------------------------- | ----------------------------------------------------------- |
-| `tests/baseline/validate-slices.sh`    | Slices conform to the contract; config fences match templates |
+| `tests/baseline/validate-slices.sh`    | Slices conform to the contract and name a test selector; config fences match templates |
+| `tests/baseline/rust-slice.test.sh`    | The Rust slice's pins, hook guards and CI jobs agree with each other |
+| `tests/baseline/typescript-slice.test.sh` | The same for the TypeScript/JS slice, and Biome leaves JSON to dprint |
+| `tests/baseline/go-slice.test.sh`      | The same for the Go slice, and its lint config and recipes |
+| `tests/baseline/ruby-slice.test.sh`    | The same for the Ruby slice, and its Ruby and rubocop pins equal the catalog's |
+| `tests/baseline/swift-slice.test.sh`   | The same for the Swift slice, and its configs, recipes and test selector |
 | `tests/baseline/validate-templates.sh` | Manifest, fence parity, render behavior, rendered-repo hooks |
+| `tests/baseline/whole-tree-recipes.test.sh` | A recipe with no arguments checks every tracked file that exists, whatever its name |
 | `tests/baseline/render-parity.test.sh` | Every slice × CI render equals its golden (`--update` regenerates) |
 | `tests/baseline/validate-platform.sh`  | `platform/` parses; GitHub requires the CI template's `merge-gate`; labels |
 | `tests/baseline/validate-platform-mutations.test.sh` | Each single break of the spec or CI template fails `validate-platform.sh` |

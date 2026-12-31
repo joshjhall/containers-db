@@ -1,6 +1,6 @@
 //! Two-phase scan (#416). A job with no secret runs `--stage <path>`: it
 //! generates and validates each tool's changes and writes them, as a
-//! [`Manifest`], to `<path>`. The job holding `SCANNER_TOKEN` runs
+//! [`Manifest`], to `<path>`. The job holding the write token runs
 //! `scanner deliver --plan <path>`, which writes those files back and
 //! pushes / opens PRs. ajv and npm never run where the token is.
 //!
@@ -15,8 +15,11 @@ mod deliver;
 mod plan;
 
 pub(crate) use deliver::{
-    Schemas, deliver_checked, deliver_manifest, finish, render_files, start, write_and_gate,
+    Schemas, deliver_checked, deliver_manifest, finish, read_template, render_files, start,
+    template_version, write_and_gate,
 };
 #[cfg(test)]
-pub(crate) use deliver::{deliver_manifest_with, deliver_plan};
+pub(crate) use deliver::{deliver_manifest_with, deliver_plan, deliver_plan_with};
+#[cfg(test)]
+pub(crate) use plan::tests::plan as plan_for_tests;
 pub use plan::{Activity, Failure, Kind, Manifest, Plan, StagedFile};

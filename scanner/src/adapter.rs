@@ -10,6 +10,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::activity::ActivitySignals;
+use crate::pin::{MethodPins, Tier2Method};
 
 /// The current state of a `tools/<id>/index.json` file. Adapters read
 /// `source_repo` and the existing `available[]` set; the scanner mutates
@@ -89,9 +90,42 @@ pub struct AdapterResult {
     pub default_version: Option<String>,
 }
 
+/// What makes an upstream release newer than the catalog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NewestBy {
+    /// Released after the newest cataloged version's `released` date. Picks
+    /// up patches to older lines that ship in parallel (go, node).
+    ReleaseDate,
+    /// A higher semver than every cataloged version. For single-line tools,
+    /// whose catalog entries may carry no `released` date and which may ship
+    /// several releases in one day.
+    Version,
+}
+
 #[async_trait]
 pub trait Adapter: Send + Sync {
     async fn fetch(&self, index: &ToolIndex) -> anyhow::Result<AdapterResult>;
+
+    /// How a scan tells new releases from cataloged ones.
+    fn newest_by(&self) -> NewestBy {
+        NewestBy::ReleaseDate
+    }
+
+    /// Download and vet the artifacts of `version`'s Tier 2 `methods`,
+    /// returning a sha256 for each. A version that must not be cataloged is
+    /// a [`crate::pin::Refused`] error; any other error (a timeout, a 502)
+    /// fails the whole tool, so the version is retried rather than skipped.
+    async fn pin(
+        &self,
+        index: &ToolIndex,
+        version: &str,
+        _methods: &[Tier2Method],
+    ) -> anyhow::Result<MethodPins> {
+        anyhow::bail!(
+            "tool `{}` has Tier 2 install methods but its adapter cannot vet checksums for {version}",
+            index.id
+        )
+    }
 }
 
 #[cfg(test)]

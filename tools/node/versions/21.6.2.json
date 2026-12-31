@@ -193,7 +193,9 @@
       "arch": "amd64",
       "os": "alpine",
       "os_version": "3.22",
-      "status": "supported"
+      "reason": "Source build only: this release's bundled simdjson (older than 3.7.0) does not compile its amd64 kernels with this alpine's GCC 14 (always_inline target specific option mismatch). nodejs.org publishes no musl tarball.",
+      "status": "unsupported",
+      "tracking_url": "https://github.com/joshjhall/containers/issues/1938"
     },
     {
       "arch": "arm64",
@@ -205,13 +207,17 @@
       "arch": "amd64",
       "os": "alpine",
       "os_version": "3.23",
-      "status": "supported"
+      "reason": "Source build only: this release's sources do not compile with this alpine's GCC 15 (missing <cstdint> includes, or a bundled simdjson older than 3.9.3 failing -Wtemplate-body). nodejs.org publishes no musl tarball.",
+      "status": "unsupported",
+      "tracking_url": "https://github.com/joshjhall/containers/issues/1888"
     },
     {
       "arch": "arm64",
       "os": "alpine",
       "os_version": "3.23",
-      "status": "supported"
+      "reason": "Source build only: this release's sources do not compile with this alpine's GCC 15 (missing <cstdint> includes, or a bundled simdjson older than 3.9.3 failing -Wtemplate-body). nodejs.org publishes no musl tarball.",
+      "status": "unsupported",
+      "tracking_url": "https://github.com/joshjhall/containers/issues/1888"
     },
     {
       "arch": "amd64",
@@ -704,36 +710,48 @@
       "os": "alpine",
       "os_version": "3.22",
       "arch": "amd64",
-      "tested_at": "2026-12-05T14:40:10.929226019Z",
-      "ci_run": "https://github.com/joshjhall/containers/actions/runs/47531417113",
+      "tested_at": "2026-12-12T21:03:32.041446933Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/49025206499",
       "result": "fail",
       "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.22-amd64",
       "image_digest": "sha256:9255e8749ab9b562f2055939533e4509d8b212fa400d8296b2bb39690587b196",
-      "duration_seconds": 194.577175734,
+      "duration_seconds": 174.600660065,
       "error_class": "install_method"
     },
     {
       "os": "alpine",
       "os_version": "3.23",
       "arch": "amd64",
-      "tested_at": "2026-12-05T14:45:23.917454836Z",
-      "ci_run": "https://github.com/joshjhall/containers/actions/runs/47531417113",
+      "tested_at": "2026-12-12T21:07:22.93754803Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/49025206499",
       "result": "fail",
       "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.23-amd64",
       "image_digest": "sha256:186db1e18ba23ed8c63a4715a71ee9da801cfde1b73014a833063e337e783af1",
-      "duration_seconds": 256.316324104,
+      "duration_seconds": 470.688245404,
       "error_class": "install_method"
     },
     {
       "os": "alpine",
       "os_version": "3.23",
       "arch": "arm64",
-      "tested_at": "2026-12-05T14:43:52.631193339Z",
-      "ci_run": "https://github.com/joshjhall/containers/actions/runs/47531417113",
+      "tested_at": "2026-12-12T21:04:18.672061966Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/49025206499",
       "result": "fail",
       "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.23-arm64",
       "image_digest": "sha256:613cd867234f6825fb00022e73eeca1e55668c106e78aae040eb6551a54ccffe",
-      "duration_seconds": 326.312244796,
+      "duration_seconds": 217.808873687,
+      "error_class": "install_method"
+    },
+    {
+      "os": "alpine",
+      "os_version": "3.22",
+      "arch": "amd64",
+      "tested_at": "2026-12-20T08:25:17.1845371Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/50600331897",
+      "result": "fail",
+      "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.22-amd64",
+      "image_digest": "sha256:39ef69fa6effb73d93a2696e66461e80738ede173a0932b3f5927c3a0a6fb8e5",
+      "duration_seconds": 275.661681915,
       "error_class": "install_method"
     }
   ]

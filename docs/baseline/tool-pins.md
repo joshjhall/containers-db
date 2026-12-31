@@ -16,11 +16,16 @@ fails on any difference.
 
 ## Bumping a tool
 
+The [catalog scanner](../scanner.md#tier-2-checksums) adds new versions of
+every tool except ruff, with vetted checksums, in its own PRs. It never
+changes `default_version`, so the pins move only when someone makes that
+change. If the version is already cataloged, start at step 2.
+
 1. Add `tools/<id>/versions/<new>.json`. Copy the previous version file and
    update `version`, each method's `source_url_template` and its
    `pinned_checksum` (sha256 of that arch's release asset).
-1. Set `default_version` in `tools/<id>/index.json` and add the version to
-   `available`.
+1. Set `default_version` in `tools/<id>/index.json`, and add the version to
+   `available` if it is not there.
 1. Run `bin/baseline-pins.sh`, then
    `tests/baseline/render-parity.test.sh --update`.
 1. Commit the catalog, template and golden changes together.
