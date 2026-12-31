@@ -503,16 +503,16 @@ children. That is defense in depth for local runs, not a boundary: a
 child process running as the same user can read its parent's
 environment from `/proc`. The job split is the boundary.
 
-`deliver` starts with a step that fails the run with an `::error::`
-naming the secret if it is unset. Without it, the run would only fail at
-the first GitHub API call. Failures recorded while staging are filed
-as tracking issues by `deliver`, and they fail that job, so a broken
-adapter still turns the run red.
+`deliver` mints its token in its last step before the scanner runs. With
+a missing or bad key that step fails, before anything is written.
+Failures recorded while staging are filed as tracking issues by
+`deliver`, and they fail that job, so a broken adapter still turns the
+run red.
 
-**Dry runs don't need the secret.** A `workflow_dispatch` with
+**Dry runs don't need the key.** A `workflow_dispatch` with
 `dry_run: true` runs `stage` with `--dry-run`, which prints the plan and
 writes nothing, and skips `deliver` entirely. Scheduled runs have no
-inputs, so they always run `deliver` and its guard.
+inputs, so they always run `deliver`.
 
 Locally, without `--stage`, `scanner due|tool|backfill` still does
 everything in one process (ajv only if installed), as in
