@@ -1,6 +1,6 @@
 //! Two-phase scan (#416). A job with no secret runs `--stage <path>`: it
 //! generates and validates each tool's changes and writes them, as a
-//! [`Manifest`], to `<path>`. The job holding `SCANNER_TOKEN` runs
+//! [`Manifest`], to `<path>`. The job holding the write token runs
 //! `scanner deliver --plan <path>`, which writes those files back and
 //! pushes / opens PRs. ajv and npm never run where the token is.
 //!

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Verify the scanner binary against the sha256 `build` published, before
-# `deliver` runs it with SCANNER_TOKEN (#427). Exits non-zero, with a
+# `deliver` runs it with a write token (#427). Exits non-zero, with a
 # workflow `::error::`, on an invalid hash, a mismatch, or a missing binary.
 #
 # Usage: bin/verify-scanner.sh <sha256> <binary>
