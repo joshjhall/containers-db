@@ -168,7 +168,7 @@ jobs:
 
       - name: Test scanner sha256 gate reject paths
         # scan.yml's deliver job runs this gate before the scanner gets
-        # SCANNER_TOKEN; real runs only ever take the matching path (#436).
+        # its token; real runs only ever take the matching path (#436).
         run: tests/verify-scanner.test.sh
 
       - name: Lint tested[] dedupe script

@@ -1,17 +1,17 @@
 name: Catalog scanner
 
-# Requires the SCANNER_TOKEN repo secret (#401). Pushes and PRs made with
+# Writes as the GitHub App "Josh J. Hall - CI" (#401). Pushes and PRs made with
 # the default GITHUB_TOKEN don't trigger other workflows, so scan PRs sat
-# in `action_required` with no validate run. SCANNER_TOKEN is a
-# fine-grained PAT or GitHub App token, this repo only, with
+# in `action_required` with no validate run. `deliver` mints a one-hour token
+# from the App's key (CI_APP_PRIVATE_KEY), this repo only, with
 # contents:write, pull-requests:write, and issues:write (the scanner
-# files tracking issues through the GitHub API). See docs/scanner.md#scanner_token-secret.
+# files tracking issues through the GitHub API). See docs/scanner.md#the-scanners-token.
 #
 # Three jobs, so third-party code never runs where the secret is (#416):
 # `build` compiles the scanner (cargo only, no npm). `stage` runs that
 # binary's adapters and validates the generated files with ajv, with no
 # secret and no cargo cache. `deliver` runs only the prebuilt binary
-# and `git`, and is the one job that sees SCANNER_TOKEN. It checks
+# and `git`, and is the one job that sees the App's key. It checks
 # the binary against the sha256 `build` publishes before running it
 # (#427). Dry runs stop after `stage`.
 
@@ -37,7 +37,7 @@ on:
         required: false
         type: string
 
-# Every write goes through SCANNER_TOKEN. GITHUB_TOKEN only fetches this
+# Every write goes through the App's token. GITHUB_TOKEN only fetches this
 # public repo and makes the adapters' read-only API calls (#416).
 permissions:
   contents: read
@@ -179,7 +179,7 @@ jobs:
           retention-days: 1
 
   deliver:
-    # The only job with SCANNER_TOKEN. It runs the scanner binary built in
+    # The only job with the App's key. It runs the scanner binary built in
     # `build` and `git` — no npm, node, ajv, cargo, or gh (#416, #532).
     # Dry runs make no writes and skip it. A scheduled run has no inputs,
     # so `inputs.dry_run` is null there and this job still runs.
@@ -190,17 +190,6 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - name: Require SCANNER_TOKEN
-        # Fail with a clear message rather than at the first GitHub API
-        # call.
-        env:
-          SCANNER_TOKEN: ${{ secrets.SCANNER_TOKEN }}
-        run: |
-          if [ -z "$SCANNER_TOKEN" ]; then
-            echo "::error::SCANNER_TOKEN secret is not set. Add a fine-grained PAT or GitHub App token scoped to this repo with contents:write, pull-requests:write, and issues:write (see docs/scanner.md#scanner_token-secret)."
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -237,11 +226,23 @@ jobs:
           name: plan
           path: ${{ runner.temp }}/plan
 
+      # Minted last, so the key and the token exist only for the step below.
+      # A bad key fails here, before anything is written.
+      - name: Mint a token (GitHub App)
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: Iv23lij1wMmCwvYLgsgm # "Josh J. Hall - CI"; not a secret
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
       - name: Deliver
         env:
           # The scanner prefers GH_TOKEN, so PRs/issues are opened as this
           # identity and their pushes trigger validate.yml (#401).
-          GH_TOKEN: ${{ secrets.SCANNER_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           SCANNER_BIN: ${{ runner.temp }}/scanner-bin/scanner
           SCANNER_SHA256: ${{ needs.build.outputs.scanner_sha256 }}
           PLAN: ${{ runner.temp }}/plan/plan.json

@@ -358,7 +358,7 @@ API outage), no human action is needed.
   cadence check), `dry_run` (print plan, don't write or open PRs), and
   `backfill_from` (with `tool`, run `scanner backfill`).
 - Three jobs, `build`, `stage`, and `deliver`; see
-  [Where the secret is](#where-the-secret-is-two-phase-scan).
+  [Where the key is](#where-the-key-is-two-phase-scan).
 - `concurrency.group = catalog-scanner` serializes runs so a slow scan
   doesn't race the next hourly trigger.
 
@@ -368,13 +368,17 @@ token in `GH_TOKEN` or `GITHUB_TOKEN` (checked in that order). The
 repository comes from `GITHUB_REPOSITORY`, else the `origin` remote; the
 endpoints from `GITHUB_API_URL`/`GITHUB_GRAPHQL_URL`, else github.com.
 
-### `SCANNER_TOKEN` secret
+### The scanner's token
 
 GitHub does not trigger workflows from pushes or PRs made with the
 default `GITHUB_TOKEN`, so scan PRs opened that way sat in
-`action_required` with no `validate.yml` run (#401). The workflow
-therefore requires a `SCANNER_TOKEN` repo secret: a fine-grained PAT or
-GitHub App token scoped to this repository only, with:
+`action_required` with no `validate.yml` run (#401). The `deliver` job
+therefore acts as the GitHub App "Josh J. Hall - CI": it mints a one-hour
+token from the App's key in the `CI_APP_PRIVATE_KEY` repo secret
+(`actions/create-github-app-token`), for this repository only, revoked when
+the job ends. Its PRs and issues are by `josh-j-hall-ci[bot]`. The key is
+written from 1Password and replaced every 90 days; nobody sets it here. The
+token has:
 
 | Permission      | Access | Why                                         |
 | --------------- | ------ | ------------------------------------------- |
@@ -382,10 +386,10 @@ GitHub App token scoped to this repository only, with:
 | `pull-requests` | write  | open and update scan PRs                    |
 | `issues`        | write  | file/comment on `scanner-failure` issues    |
 
-#### Where the secret is (two-phase scan)
+#### Where the key is (two-phase scan)
 
 The workflow runs in three jobs so that no third-party code runs where
-the secret is (#416):
+the key is (#416):
 
 1. **`build` (no secret).** Compiles the scanner with
    `cargo build --release --locked`, uploads the binary, and publishes its
@@ -401,7 +405,7 @@ the secret is (#416):
    block in the plan, and restores the tree. A tool that fails is
    recorded in the plan's `failures` instead of filing an issue — this
    job has no token to file one with. The plan is uploaded as an artifact.
-3. **`deliver` (`SCANNER_TOKEN`).** Checks out the same commit, downloads
+3. **`deliver` (the App's key).** Checks out the same commit, downloads
    the `scanner` and `plan` artifacts by name into separate directories,
    checks the binary against `build`'s `scanner_sha256` (the job fails before
    `chmod` on a mismatch or a missing hash), and runs
@@ -499,16 +503,16 @@ children. That is defense in depth for local runs, not a boundary: a
 child process running as the same user can read its parent's
 environment from `/proc`. The job split is the boundary.
 
-`deliver` starts with a step that fails the run with an `::error::`
-naming the secret if it is unset. Without it, the run would only fail at
-the first GitHub API call. Failures recorded while staging are filed
-as tracking issues by `deliver`, and they fail that job, so a broken
-adapter still turns the run red.
+`deliver` mints its token in its last step before the scanner runs. With
+a missing or bad key that step fails, before anything is written.
+Failures recorded while staging are filed as tracking issues by
+`deliver`, and they fail that job, so a broken adapter still turns the
+run red.
 
-**Dry runs don't need the secret.** A `workflow_dispatch` with
+**Dry runs don't need the key.** A `workflow_dispatch` with
 `dry_run: true` runs `stage` with `--dry-run`, which prints the plan and
 writes nothing, and skips `deliver` entirely. Scheduled runs have no
-inputs, so they always run `deliver` and its guard.
+inputs, so they always run `deliver`.
 
 Locally, without `--stage`, `scanner due|tool|backfill` still does
 everything in one process (ajv only if installed), as in
