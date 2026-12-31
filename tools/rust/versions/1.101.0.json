@@ -872,6 +872,33 @@
         }
       ],
       "verification_tier": 3
+    },
+    {
+      "os": "alpine",
+      "os_version": "3.22",
+      "arch": "amd64",
+      "tested_at": "2026-12-31T03:28:06.765000028Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/52893636322",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-alpine-3.22-amd64",
+      "image_digest": "sha256:f6832981d948835a9fb7f07e9a3c8542369ee283cee684f2aca8c9ba2d5f92af",
+      "duration_seconds": 20.908399812,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc"
+        },
+        {
+          "tool": "musl_dev",
+          "package": "musl-dev"
+        }
+      ],
+      "verification_tier": 3
     }
   ],
   "tool": "rust",
