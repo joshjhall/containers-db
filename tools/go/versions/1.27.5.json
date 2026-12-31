@@ -193,7 +193,28 @@
       "status": "supported"
     }
   ],
-  "tested": [],
+  "tested": [
+    {
+      "os": "debian",
+      "os_version": "12",
+      "arch": "amd64",
+      "tested_at": "2026-12-31T15:25:20.287055194Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/52990097054",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-debian-12-amd64",
+      "image_digest": "sha256:19d54f10579ad5f451473c3b29193fbd876c6d621511a54d8e8b1e491b77a063",
+      "duration_seconds": 4.882089385,
+      "version_output": "go version go1.27.5 linux/amd64",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20250419~deb12u2"
+        }
+      ],
+      "verification_tier": 1
+    }
+  ],
   "tool": "go",
   "version": "1.27.5"
 }
