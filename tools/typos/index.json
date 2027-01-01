@@ -1,11 +1,11 @@
 {
   "activity": {
     "scan_cadence_days": 1,
-    "scanned_at": "2026-12-22T19:46:33Z",
+    "scanned_at": "2027-01-01T03:24:41Z",
     "score": "very-active",
     "signals": {
-      "last_commit_at": "2026-12-17T02:01:49Z",
-      "last_release_at": "2026-12-01T03:36:28Z",
+      "last_commit_at": "2027-01-01T01:02:33Z",
+      "last_release_at": "2027-01-01T00:56:20Z",
       "open_advisories": 0,
       "releases_last_90d": 7
     }
@@ -25,6 +25,9 @@
     },
     {
       "version": "1.53.0"
+    },
+    {
+      "version": "1.54.0"
     }
   ],
   "channels": {
