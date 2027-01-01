@@ -986,6 +986,36 @@
         }
       ],
       "verification_tier": 3
+    },
+    {
+      "os": "ubuntu",
+      "os_version": "26.04",
+      "arch": "arm64",
+      "tested_at": "2026-12-31T23:24:26.87457752Z",
+      "ci_run": "https://github.com/joshjhall/containers/actions/runs/53054491285",
+      "result": "pass",
+      "image_ref": "ghcr.io/joshjhall/containers/base-ubuntu-26.04-arm64",
+      "image_digest": "sha256:262150568c775d8143b9e7ad2cda05ee879f79369ad1413e25077e9decf5883b",
+      "duration_seconds": 19.154673484,
+      "version_output": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+      "dependencies": [
+        {
+          "tool": "ca_certificates",
+          "package": "ca-certificates",
+          "version": "20261130ubuntu0.26.04.1"
+        },
+        {
+          "tool": "gcc",
+          "package": "gcc",
+          "version": "4:15.2.0-5ubuntu1"
+        },
+        {
+          "tool": "libc_dev",
+          "package": "libc6-dev",
+          "version": "2.43-2ubuntu2.9"
+        }
+      ],
+      "verification_tier": 3
     }
   ],
   "tool": "rust",
